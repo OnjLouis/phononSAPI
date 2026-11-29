@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
   <Package Name="$(var.ProductName)" Manufacturer="Andre Louis" Version="$(var.Version)"
            ProductCode="$(var.ProductCode)" UpgradeCode="$(var.UpgradeCode)" Language="1033"
            Scope="$(var.Scope)" InstallerVersion="500" Compressed="yes">
@@ -15,6 +16,8 @@
     <Property Id="MSIRESTARTMANAGERCONTROL" Value="DisableShutdown" />
     <SetProperty Id="ARPINSTALLLOCATION" Value="[INSTALLFOLDER]" After="CostFinalize" Sequence="execute" />
     <Property Id="PhononRegistryRoot" Value="$(var.RegistryRoot)" />
+    <ui:WixUI Id="WixUI_FeatureTree" />
+    <WixVariable Id="WixUILicenseRtf" Value="$(sys.SOURCEFILEDIR)LicenseNotice.rtf" />
     <StandardDirectory Id="ProgramFiles64Folder">
       <Directory Id="INSTALLFOLDER" Name="PhononSAPI" />
     </StandardDirectory>
@@ -39,9 +42,21 @@
         <Custom Action="FailIsolatedUpgrade" After="InstallFiles" Condition="PHONON_TEST_FAIL=1" />
       </InstallExecuteSequence>
     <?endif?>
-    <Feature Id="Phonon" Title="Phonon SAPI" Level="1">
+    <StandardDirectory Id="DesktopFolder">
+      <Component Id="DesktopShortcutComponent" Guid="AC851A96-A5E4-4634-A706-BCA4982477F1" Bitness="always64">
+        <Shortcut Id="DesktopShortcut" Name="Phonon SAPI" Target="[#file_1f717c352e42b9f1]"
+                  WorkingDirectory="INSTALLFOLDER" Advertise="no" />
+        <RegistryValue Root="$(var.RegistryRoot)" Key="Software\Onj\PhononSAPI\Installer"
+                       Name="DesktopShortcut" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </StandardDirectory>
+    <Feature Id="Phonon" Title="Phonon SAPI" Level="1" AllowAbsent="no">
       <ComponentGroupRef Id="Payload" />
       <ComponentGroupRef Id="VoiceRegistration" />
+    </Feature>
+    <Feature Id="DesktopShortcut" Title="Desktop shortcut"
+             Description="Add a shortcut to Phonon SAPI settings on the desktop." Level="2">
+      <ComponentRef Id="DesktopShortcutComponent" />
     </Feature>
   </Package>
 </Wix>

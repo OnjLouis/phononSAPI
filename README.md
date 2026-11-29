@@ -7,6 +7,13 @@ server or first-use download required.
 
 ## Changelog
 
+### 1.0.12
+
+- Manual installation uses a standard setup wizard with an optional desktop shortcut.
+- Checking for updates with Shift+F1 installs an available signed update without a second confirmation. Windows permission and app-in-use prompts still apply.
+- If an app starts using Phonon during installation, use Retry without downloading the installer again.
+- Diagnostics can record how an application splits SAPI requests, without recording spoken text.
+
 ### 1.0.11
 
 - Choose a graphics adapter instead of Automatic. Status identifies the adapter in use.
@@ -62,8 +69,9 @@ processor. Both 32-bit and 64-bit SAPI applications can use the voices. A compat
 graphics driver is recommended; CPU operation is available but may be slower.
 No CUDA toolkit or graphics-driver installer is included.
 
-Open the downloaded **Phonon SAPI Setup** and choose **Install** or **Cancel**.
-Administrator permission is requested only after choosing to continue.
+Open the downloaded **Phonon SAPI Setup** and follow the Windows Installer wizard.
+On the feature selection screen, enable **Desktop shortcut** if you want one.
+You can cancel before installing. Windows may request administrator approval.
 If apps are using Phonon, Setup names them and lets you retry with the same
 download. When all listed apps support safe reopening, you can let Windows close
 and reopen them. Keep your screen reader running. Switch it to another voice
@@ -72,12 +80,19 @@ Setup installs the application, registers the voices and adds a Start menu
 shortcut. Your default Windows voice is not changed. Reopen
 your reading application, then choose a voice such as **Elodie-Rose - Phonon
 (English UK)**.
+For unattended deployment, run Setup with `--quiet` from an already elevated
+command prompt. It does not close apps or restart Windows. The command returns
+a nonzero exit code if the install needs attention.
+
 The settings application groups voices by language, then alphabetically. SAPI
 and other applications may order them differently.
 
 Open **Phonon SAPI** from the Start menu to preview voices, choose GPU acceleration,
 read this manual or check for updates. Language filters the application's list;
 it does not translate text. Other SAPI applications list the voices individually.
+**Check for updates** (Shift+F1) installs a verified update in the background
+once Windows grants administrator approval. If another app is using Phonon,
+you can choose how to proceed. Scheduled checks still ask before installing.
 The preview sample follows the selected voice's language. Your own text stays
 in the box when you switch voices. **Reset Sample** restores the example for the
 selected voice.
@@ -172,6 +187,13 @@ PhononSAPI folder; it does not record spoken text or audio.
 **Diagnostics** displays the recent application and host logs without opening
 Explorer. **Refresh** updates them on demand; **Copy** copies the displayed
 text. The view does not refresh automatically while you read it.
+
+For a speech request problem, choose **Start SAPI trace** in **Diagnostics**,
+then reproduce the problem. The trace stops after two minutes, or you can
+choose **Stop SAPI trace** sooner. Choose **Refresh** to see the trace.
+Each `Speak` line is one call, with fragment action codes and character
+counts. A new trace replaces the previous one. It does not record spoken
+text, audio, or bookmarks' text.
 
 ## Downloads And Support
 

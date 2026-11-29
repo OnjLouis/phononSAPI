@@ -14,6 +14,14 @@ namespace PhononSapi {
             return (T)typeof(SetupForm).GetField(name,BindingFlags.Instance|BindingFlags.NonPublic).GetValue(form);
         }
         static void VerifyConsent() {
+            Require(Setup.QuietOption(new[]{"--quiet"}) && Setup.QuietOption(new[]{"/quiet"}),"Explicit unattended setup switches.");
+            Require(!Setup.QuietOption(new string[0]) && !Setup.QuietOption(new[]{"--quiet","unknown"}),"Never silently install on accidental arguments.");
+            Require(WindowsInstaller.InstallArguments(@"C:\Phonon test\update.msi",true).EndsWith(" /qn"),"Unattended Windows Installer UI.");
+            Require(WindowsInstaller.InstallArguments(@"C:\Phonon test\update.msi",false).EndsWith(" /qf"),"Interactive Windows Installer wizard.");
+            var now=DateTime.UtcNow;
+            Require(SapiTraceSettings.IsActive(now.AddMinutes(2).ToFileTimeUtc(),now),"Trace can run for two minutes.");
+            Require(!SapiTraceSettings.IsActive(now.ToFileTimeUtc(),now) &&
+                !SapiTraceSettings.IsActive(now.AddMinutes(3).ToFileTimeUtc(),now),"Trace rejects expired or unbounded captures.");
             using(var form=new SetupForm()) {
                 var install=ControlOf<Button>(form,"install");
                 var cancel=ControlOf<Button>(form,"cancel");
@@ -21,6 +29,26 @@ namespace PhononSapi {
                 Require(Control.IsMnemonic('I',install.Text) && Control.IsMnemonic('C',cancel.Text),"Confirmation mnemonics.");
                 Require(ControlOf<TextBox>(form,"details").Text.Contains("Cancel to leave everything unchanged"),"Explain cancellation.");
             }
+            using(var recovery=new SetupForm(null,"A speech app opened during setup.")) {
+                var retry=ControlOf<Button>(recovery,"install");
+                Require(Control.IsMnemonic('R',retry.Text) && recovery.AcceptButton==null,"Late setup failures offer explicit Retry.");
+                Require(ControlOf<TextBox>(recovery,"details").Text.Contains("A speech app opened during setup."),"Late failure stays visible.");
+            }
+            int attempts=0, prompts=0;
+            int result=CooperativeUpdate.InstallWithRetry(markInstalled=>{
+                if(++attempts==1)throw new IOException("An app opened late.");
+                markInstalled(0);
+            },error=>{prompts++;return true;},message=>{throw new Exception(message);});
+            Require(result==0 && attempts==2 && prompts==1,"Retry reuses the verified package.");
+            attempts=prompts=0;
+            int warnings=0;
+            result=CooperativeUpdate.InstallWithRetry(markInstalled=>{
+                attempts++;markInstalled(0);throw new IOException("An app did not reopen.");
+            },error=>{prompts++;return true;},message=>warnings++);
+            Require(result==0 && attempts==1 && prompts==0 && warnings==1,"A reopen warning cannot retry an installed update.");
+            result=CooperativeUpdate.InstallWithRetry(markInstalled=>{throw new InvalidDataException("Bad signature.");},
+                error=>{throw new Exception("Invalid packages cannot be retried.");},message=>{});
+            Require(result==1603,"Reject invalid packages.");
             using(var form=UpdatePreflight.CreateRestartChoices("App is using Phonon",true,false,true)) {
                 var buttons=form.Controls[0].Controls.OfType<FlowLayoutPanel>().Single().Controls.OfType<Button>().ToArray();
                 Require(buttons.Length==3 && buttons.Any(b=>b.DialogResult==DialogResult.OK) &&
@@ -37,10 +65,15 @@ namespace PhononSapi {
             if(args.Length==1 && args[0]=="--hold"){Console.WriteLine("ready");return Console.ReadLine()=="exit"?0:1;}
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
+            typeof(App).GetField("Data").SetValue(null,Path.Combine(App.Folder,"test-profile"));
             VerifyConsent();
             int played=0,resetCount=0;
             Require(MainForm.HandlePreviewShortcut(Keys.Control|Keys.T,()=>played++,()=>resetCount++) && played==1,"Ctrl+T");
             Require(MainForm.HandlePreviewShortcut(Keys.Control|Keys.R,()=>played++,()=>resetCount++) && resetCount==1,"Ctrl+R");
+            if(args.Length==1 && args[0]=="--ui-only"){
+                Console.WriteLine("Setup mode, accessible controls and trace expiry checks passed.");
+                return 0;
+            }
             bool guest=args.Length==1 && args[0]=="--install-in-lab";
             if(guest) {
                 Require(Environment.MachineName=="CODEX-WINLAB","Machine installation tests require the Windows lab.");

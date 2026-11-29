@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
@@ -11,7 +12,8 @@ namespace PhononSapi {
     internal static class CooperativeUpdate {
         internal const string Option="--install-with-app-restart", Runner="PhononCooperativeUpdate.exe";
         const string Manifest="phononSapi-update.json";
-        const int RestartRequired=3010;
+        const string NoAppsApproved="none";
+        const int RestartRequired=3010, UserCancelled=1602, InstallFailed=1603, ElevationDeclined=1223;
 
         internal static string Approval(WindowsInstaller.ResourceUser[] users) {
             return String.Join(",",users.Select(user=>user.ProcessId.ToString(CultureInfo.InvariantCulture)+":"+
@@ -19,7 +21,8 @@ namespace PhononSapi {
         }
 
         internal static void Start(string package,UpdateInfo update,WindowsInstaller.ResourceUser[] approved) {
-            if(!String.Equals(App.Folder,App.InstallRoot,StringComparison.OrdinalIgnoreCase) || !WindowsInstaller.CanRestart(approved))
+            if(!String.Equals(App.Folder,App.InstallRoot,StringComparison.OrdinalIgnoreCase) ||
+                (approved!=null && !WindowsInstaller.CanRestart(approved)))
                 throw new IOException("The approved apps changed. No apps were closed. Check for updates again.");
             string folder=Path.GetDirectoryName(package);
             string runner=Path.Combine(folder,Runner), manifest=Path.Combine(folder,Manifest);
@@ -32,7 +35,8 @@ namespace PhononSapi {
                     using(var writer=new StreamWriter(file))writer.Write(update.SignedManifest);
                 }
                 using(var current=Process.GetCurrentProcess()) {
-                    string args=String.Format(CultureInfo.InvariantCulture,"{0} {1} {2} {3}",Option,current.Id,current.StartTime.ToFileTimeUtc(),Approval(approved));
+                    string args=String.Format(CultureInfo.InvariantCulture,"{0} {1} {2} {3}",Option,current.Id,current.StartTime.ToFileTimeUtc(),
+                        approved==null?NoAppsApproved:Approval(approved));
                     using(var helper=Process.Start(new ProcessStartInfo(runner,args){UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=folder})) {
                         if(helper==null)throw new IOException("Windows could not start the update helper.");
                     }
@@ -51,9 +55,10 @@ namespace PhononSapi {
                 if(!String.Equals(Path.GetFileName(typeof(App).Assembly.Location),Runner,StringComparison.OrdinalIgnoreCase))
                     throw new IOException("The update helper is not in its staging folder.");
                 int parent;long birth;
+                bool quiet=args[3]==NoAppsApproved;
                 if(!Int32.TryParse(args[1],NumberStyles.None,CultureInfo.InvariantCulture,out parent) || parent<=0 ||
                    !Int64.TryParse(args[2],NumberStyles.None,CultureInfo.InvariantCulture,out birth) || birth<=0 ||
-                   args[3].Length>1024 || !Regex.IsMatch(args[3],@"\A[0-9]+:[0-9]+(?:,[0-9]+:[0-9]+)*\z"))
+                   args[3].Length>1024 || (!quiet && !Regex.IsMatch(args[3],@"\A[0-9]+:[0-9]+(?:,[0-9]+:[0-9]+)*\z")))
                     throw new InvalidDataException("The update approval is invalid.");
                 WaitForSettingsExit(parent,birth);
                 manifest=Path.Combine(App.Folder,Manifest);
@@ -61,32 +66,86 @@ namespace PhononSapi {
                 if(new Version(update.version)<=WindowsInstaller.InstalledVersion())throw new IOException("This update is no longer newer than the installed version.");
                 package=Path.Combine(App.Folder,"Phonon-SAPI-"+update.version+".msi");
                 if((File.GetAttributes(package)&FileAttributes.ReparsePoint)!=0)throw new IOException("The update package is redirected.");
-                int exitCode=0;
-                using(var input=File.OpenRead(package)) {
-                    RestartUpdate.VerifyPackage(input,update);
-                    WindowsInstaller.Validate(package,update.version);
+                string approved=quiet?null:args[3];
+                bool atRestart=false;
+                int exitCode=InstallWithRetry(finished=>{
+                    VerifyFolder(App.Folder);
+                    if(new Version(update.version)<=WindowsInstaller.InstalledVersion() ||
+                       (File.GetAttributes(package)&FileAttributes.ReparsePoint)!=0)
+                        throw new InvalidDataException("The update is no longer applicable.");
+                    if(atRestart) {
+                        RestartUpdate.Request(package,update,true);
+                        finished(RestartRequired);
+                        return;
+                    }
+                    using(var input=File.OpenRead(package)) {
+                        RestartUpdate.VerifyPackage(input,update);
+                        WindowsInstaller.Validate(package,update.version);
+                        Action install=()=>{
+                            var late=WindowsInstaller.FindBlockers(App.InstallRoot,0);
+                            if(late.Length!=0)throw new IOException("An app started using Phonon before the update could install.");
+                            int result=WindowsInstaller.InstallAndWait(package,true);
+                            if(result!=0 && result!=RestartRequired && result!=UserCancelled)
+                                throw new IOException("Windows Installer did not complete the update (code "+result+").");
+                            finished(result);
+                        };
+                        if(approved==null)install();
+                        else {
+                            var users=WindowsInstaller.FindResourceUsers(App.InstallRoot,0);
+                            if(Approval(users)!=approved || !WindowsInstaller.CanRestart(users))
+                                throw new IOException("The apps using Phonon changed. No apps were closed.");
+                            WindowsInstaller.CloseAndRestore(users,install);
+                        }
+                    }
+                },error=>{
+                    approved=null;atRestart=false;
                     var users=WindowsInstaller.FindResourceUsers(App.InstallRoot,0);
-                    if(Approval(users)!=args[3] || !WindowsInstaller.CanRestart(users))
-                        throw new IOException("The apps using Phonon changed. No apps were closed. Open Phonon SAPI to try again.");
-                    WindowsInstaller.CloseAndRestore(users,()=>{
-                        var late=WindowsInstaller.FindBlockers(App.InstallRoot,0);
-                        if(late.Length!=0)throw new IOException("The update is still blocked by: "+String.Join(", ",late)+".");
-                        exitCode=WindowsInstaller.InstallAndWait(package);
-                        if(exitCode!=0 && exitCode!=RestartRequired)throw new IOException("Windows Installer did not complete the update (code "+exitCode+").");
-                    });
-                }
-                MessageBox.Show(exitCode==RestartRequired?"Restart Windows when ready to finish the Phonon SAPI update.":"Phonon SAPI was updated.",
+                    var blockers=WindowsInstaller.BlockerNames(users);
+                    if(blockers.Length==0)
+                        return MessageBox.Show(error.Message+"\n\nChoose Retry to use the same download.", "Phonon SAPI update",
+                            MessageBoxButtons.RetryCancel,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)==DialogResult.Retry;
+                    var choice=UpdatePreflight.Prompt(null,blockers,blockers.Length<=12 && users.Length<=32 && WindowsInstaller.CanRestart(users),true);
+                    if(choice==DialogResult.OK)approved=Approval(users);
+                    if(choice==DialogResult.Yes)atRestart=true;
+                    return choice==DialogResult.Retry || approved!=null || atRestart;
+                },ShowError);
+                App.Log("Windows Installer update exit code: "+exitCode);
+                if(exitCode==RestartRequired)MessageBox.Show("Restart Windows when ready to finish the Phonon SAPI update.",
                     "Phonon SAPI updates",MessageBoxButtons.OK,MessageBoxIcon.Information);
-                return 0;
+                return exitCode;
             } catch(Exception error) {
                 App.Log(error.ToString());
-                MessageBox.Show(error.Message,"Phonon SAPI updates",MessageBoxButtons.OK,MessageBoxIcon.Error);return 1;
+                ShowError(error.Message);return InstallFailed;
             } finally {
                 foreach(string path in new[]{manifest,package})if(path!=null) {
                     try{if(File.Exists(path) && (File.GetAttributes(path)&FileAttributes.ReparsePoint)==0)File.Delete(path);}
                     catch(IOException error){App.Log(error.Message);}catch(UnauthorizedAccessException error){App.Log(error.Message);}
                 }
             }
+        }
+
+        // The verified download is owned by Run until success or explicit cancellation, not by an attempt.
+        internal static int InstallWithRetry(Action<Action<int>> attempt,Func<IOException,bool> retry,Action<string> warning) {
+            for(;;) {
+                int? finished=null;
+                try {
+                    attempt(result=>finished=result);
+                    return finished.Value;
+                } catch(InvalidDataException error) {
+                    warning(error.Message);return InstallFailed;
+                } catch(Win32Exception error) {
+                    if(error.NativeErrorCode==ElevationDeclined)return UserCancelled;
+                    throw;
+                } catch(IOException error) {
+                    App.Log(error.ToString());
+                    // A reopen failure must not turn an installed update into a second install.
+                    if(finished.HasValue){warning(error.Message);return finished.Value;}
+                    if(!retry(error))return UserCancelled;
+                }
+            }
+        }
+        static void ShowError(string message) {
+            MessageBox.Show(message,"Phonon SAPI updates",MessageBoxButtons.OK,MessageBoxIcon.Error);
         }
 
         static string ReadManifest(string path) {

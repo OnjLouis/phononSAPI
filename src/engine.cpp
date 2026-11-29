@@ -10,6 +10,7 @@
 #include <vector>
 #include "SapiImportEnumerator.h"
 #include "graphics.h"
+#include "SapiTrace.h"
 
 using namespace phonon;
 static const CLSID EngineId = {0x5261ca16,0x3c40,0x4ad8,{0x8e,0xc6,0x4d,0x46,0x50,0x48,0x53,0x41}};
@@ -242,6 +243,7 @@ public:
             wave->nChannels != 1 || wave->wBitsPerSample != 16 || wave->wFormatTag != WAVE_FORMAT_PCM)
             return E_INVALIDARG;
         std::lock_guard<std::mutex> lock(mutex);
+        traceSpeak(fragment);
         ULONGLONG offset = 0;
         try {
             for (; fragment; fragment = fragment->pNext) {

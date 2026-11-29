@@ -26,8 +26,13 @@ namespace PhononSapi {
         static readonly TimeSpan Lifetime=TimeSpan.FromDays(7);
         static string Root {get{return Path.Combine(Path.GetDirectoryName(App.InstallRoot),"PhononSAPIUpdate");}}
 
-        internal static void Request(string installer,UpdateInfo info) {
+        internal static void Request(string installer,UpdateInfo info,bool stagedEnvelope=false) {
             string folder=Path.GetDirectoryName(installer), envelope=Path.Combine(folder,Manifest);
+            if(stagedEnvelope) {
+                // The cooperative runner owns this envelope and cleans it up when finished.
+                RunElevated(QueueOption+" \""+folder+"\"");
+                return;
+            }
             // Keep the ordinary download cache layout unchanged after the elevated copy returns.
             using(var file=new FileStream(envelope,FileMode.CreateNew,FileAccess.Write))
             using(var writer=new StreamWriter(file))writer.Write(info.SignedManifest);

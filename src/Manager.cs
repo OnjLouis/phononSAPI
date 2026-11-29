@@ -19,8 +19,8 @@ using System.Windows.Forms;
 using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Phonon SAPI")]
-[assembly: AssemblyVersion("1.0.11.0")]
-[assembly: AssemblyFileVersion("1.0.11.0")]
+[assembly: AssemblyVersion("1.0.12.0")]
+[assembly: AssemblyFileVersion("1.0.12.0")]
 
 namespace PhononSapi {
     public sealed class Voice {
@@ -53,7 +53,7 @@ namespace PhononSapi {
         public bool PlayOnVoiceChange;
     }
     public static class App {
-        public const string Version = "1.0.11";
+        public const string Version = "1.0.12";
         internal const string UpgradeCode = "{7688E43D-5355-50FC-AFF3-541E76F34049}";
         internal const string SoftwareUrl = "https://onj.me/software";
         internal const string DonationUrl = "https://onj.me/donate";
@@ -102,7 +102,7 @@ namespace PhononSapi {
         internal static string ReadDiagnostics(string folder) {
             const int MaximumTailBytes=64*1024;
             var result=new StringBuilder();
-            foreach(string name in new[]{"PhononSAPI.log","host.log"}) {
+            foreach(string name in new[]{"PhononSAPI.log","host.log","sapi-trace.log"}) {
                 result.AppendLine(name);result.AppendLine(new string('-',name.Length));
                 try {
                     using(var file=new FileStream(Path.Combine(folder,name),FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete)) {
@@ -251,9 +251,43 @@ namespace PhononSapi {
         }
     }
 
+    internal static class SapiTraceSettings {
+        const string RegistryValue="SapiTraceUntil";
+        internal const int DurationMinutes=2;
+        internal static bool IsActive(long until,DateTime now) {
+            long ticks=now.ToFileTimeUtc();
+            return until>ticks && until-ticks<=TimeSpan.FromMinutes(DurationMinutes).Ticks;
+        }
+        internal static bool Active() {
+            try {
+                using(var key=Registry.CurrentUser.OpenSubKey(App.ProductKey)) {
+                    object until=key==null?null:key.GetValue(RegistryValue);
+                    return until is long && IsActive((long)until,DateTime.UtcNow);
+                }
+            } catch(UnauthorizedAccessException){return false;}
+              catch(System.Security.SecurityException){return false;}
+        }
+        internal static void Set(string folder,bool enabled) {
+            using(var key=Registry.CurrentUser.CreateSubKey(App.ProductKey)) {
+                key.DeleteValue(RegistryValue,false);
+                if(!enabled)return;
+                Directory.CreateDirectory(folder);
+                if((File.GetAttributes(folder)&FileAttributes.ReparsePoint)!=0)
+                    throw new IOException("The diagnostics folder is redirected.");
+                string path=Path.Combine(folder,"sapi-trace.log");
+                if(File.Exists(path) && (File.GetAttributes(path)&FileAttributes.ReparsePoint)!=0)
+                    throw new IOException("The trace file is redirected.");
+                using(new FileStream(path,FileMode.Create,FileAccess.Write,FileShare.Read)) {}
+                key.SetValue(RegistryValue,DateTime.UtcNow.AddMinutes(DurationMinutes).ToFileTimeUtc(),RegistryValueKind.QWord);
+            }
+        }
+    }
+
     internal sealed class DiagnosticsDialog : Form {
         readonly string folder;
         readonly TextBox details=new TextBox {ReadOnly=true,Multiline=true,WordWrap=false,ScrollBars=ScrollBars.Both,Dock=DockStyle.Fill,AccessibleName="Recent diagnostic logs"};
+        readonly Button trace=new Button {AutoSize=true};
+        readonly System.Windows.Forms.Timer traceTimer=new System.Windows.Forms.Timer {Interval=1000};
         public DiagnosticsDialog(string path) {
             folder=path;Text="Phonon SAPI diagnostics";Size=new Size(850,550);MinimumSize=new Size(500,350);
             var layout=new TableLayoutPanel {Dock=DockStyle.Fill,RowCount=2,ColumnCount=1,Padding=new Padding(10)};
@@ -261,9 +295,31 @@ namespace PhononSapi {
             layout.Controls.Add(details,0,0);
             var buttons=new FlowLayoutPanel {AutoSize=true,Dock=DockStyle.Fill};
             var refresh=new Button {Text="&Refresh"};var copy=new Button {Text="&Copy"};var close=new Button {Text="C&lose",DialogResult=DialogResult.Cancel};
-            buttons.Controls.AddRange(new Control[]{refresh,copy,close});layout.Controls.Add(buttons,0,1);Controls.Add(layout);CancelButton=close;
+            buttons.Controls.AddRange(new Control[]{trace,refresh,copy,close});layout.Controls.Add(buttons,0,1);Controls.Add(layout);CancelButton=close;
             refresh.Click+=(s,e)=>RefreshLog();copy.Click+=(s,e)=>{try{Clipboard.SetText(details.Text);}catch(ExternalException){MessageBox.Show(this,"The clipboard is busy. Please try again.",Text);}};
+            trace.Click+=(s,e)=>ToggleTrace();
+            traceTimer.Tick+=(s,e)=>UpdateTraceButton();
+            UpdateTraceButton();traceTimer.Start();
             close.Click+=(s,e)=>Close();Shown+=(s,e)=>{details.Focus();details.Select(0,0);};RefreshLog();
+        }
+        void UpdateTraceButton() {
+            string label=SapiTraceSettings.Active()?"Stop SAPI &trace":"Start SAPI &trace";
+            if(trace.Text!=label)trace.Text=label;
+        }
+        void ToggleTrace() {
+            try {
+                bool start=!SapiTraceSettings.Active();
+                SapiTraceSettings.Set(folder,start);
+                UpdateTraceButton();RefreshLog();
+                if(start)MessageBox.Show(this,"The SAPI trace runs for two minutes. It records request boundaries, fragment action codes and lengths, but no spoken text or audio. Reproduce the issue, then return here to stop the trace and refresh the log.",Text,
+                    MessageBoxButtons.OK,MessageBoxIcon.Information);
+            } catch(IOException error){MessageBox.Show(this,error.Message,Text,MessageBoxButtons.OK,MessageBoxIcon.Error);}
+              catch(UnauthorizedAccessException error){MessageBox.Show(this,error.Message,Text,MessageBoxButtons.OK,MessageBoxIcon.Error);}
+              catch(System.Security.SecurityException error){MessageBox.Show(this,error.Message,Text,MessageBoxButtons.OK,MessageBoxIcon.Error);}
+        }
+        protected override void Dispose(bool disposing) {
+            if(disposing)traceTimer.Dispose();
+            base.Dispose(disposing);
         }
         void RefreshLog() {
             string text=App.ReadDiagnostics(folder);if(details.Text==text)return;
@@ -702,7 +758,7 @@ namespace PhononSapi {
                     if(manual)MessageBox.Show(this,status.Text,"Phonon SAPI updates",MessageBoxButtons.OK,MessageBoxIcon.Information);
                     return;
                 }
-                if(MessageBox.Show(this,"Install Phonon SAPI "+update.version+"?\n\n"+update.changes+"\n\nAdministrator permission will be requested. Once Windows Installer starts, this settings window will close. Reopen it from the Start menu afterward.","Phonon SAPI update",MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return;
+                if(!manual && MessageBox.Show(this,"Install Phonon SAPI "+update.version+"?\n\n"+update.changes+"\n\nAdministrator permission will be requested. Once Windows Installer starts, this settings window will close. Reopen it from the Start menu afterward.","Phonon SAPI update",MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return;
                 preparingInstall=true;play.Enabled=false;ReleaseSpeech();
                 WindowsInstaller.ResourceUser[] approved=null;
                 Action<WindowsInstaller.ResourceUser[]> approve=users=>approved=users;
@@ -722,8 +778,7 @@ namespace PhononSapi {
                     ShowStartupUpdateNotice();
                     return;
                 }
-                if(choice==UpdateChoice.CloseAppsAndInstall)CooperativeUpdate.Start(installer,update,approved);
-                else WindowsInstaller.Install(installer);
+                CooperativeUpdate.Start(installer,update,choice==UpdateChoice.CloseAppsAndInstall?approved:null);
                 Close();
             } catch(OperationCanceledException) {} catch(Exception error) {
                 App.Log(error.ToString());
@@ -772,14 +827,9 @@ namespace PhononSapi {
                 if(users.Length==0)return UpdateChoice.InstallNow;
                 string[] blockers=WindowsInstaller.BlockerNames(users);
                 log("Update blocked by: "+String.Join("; ",blockers));
-                string message="These applications are using Phonon:\n\n"+String.Join("\n",blockers.Take(12));
-                if(blockers.Length>12)message+="\nAnd "+(blockers.Length-12)+" more. See Diagnostics for the full list.";
                 bool canClose=approveClose!=null && blockers.Length<=12 && users.Length<=32 && await Task.Run(()=>WindowsInstaller.CanRestart(users),cancellation);
                 if(cancellation.IsCancellationRequested)return UpdateChoice.Cancel;
-                message+="\n\nIf your screen reader is listed, switch it to a different voice and keep it running. Save your work, close the other listed applications, then choose Retry.";
-                if(canClose)message+="\n\nClose apps and update asks Windows to close and reopen the listed apps for you. Save your work first.";
-                DialogResult decision;
-                using(var dialog=CreateRestartChoices(message,canClose,allowRestart,setup))decision=dialog.ShowDialog(owner);
+                var decision=Prompt(owner,blockers,canClose,allowRestart,setup);
                 if(decision==DialogResult.Yes)return UpdateChoice.InstallAtRestart;
                 if(decision==DialogResult.OK && canClose){approveClose(users);return UpdateChoice.CloseAppsAndInstall;}
                 if(decision!=DialogResult.Retry) {
@@ -788,6 +838,13 @@ namespace PhononSapi {
                 }
             }
             return UpdateChoice.Cancel;
+        }
+        internal static DialogResult Prompt(IWin32Window owner,string[] blockers,bool canClose,bool allowRestart,bool setup=false) {
+            string message="These applications are using Phonon:\n\n"+String.Join("\n",blockers.Take(12));
+            if(blockers.Length>12)message+="\nAnd "+(blockers.Length-12)+" more. See Diagnostics for the full list.";
+            message+="\n\nIf your screen reader is listed, switch it to a different voice and keep it running. Save your work, close the other listed applications, then choose Retry.";
+            if(canClose)message+="\n\nClose apps and update asks Windows to close and reopen the listed apps for you. Save your work first.";
+            using(var dialog=CreateRestartChoices(message,canClose,allowRestart,setup))return dialog.ShowDialog(owner);
         }
         internal static Form CreateRestartChoices(string message,bool canClose=false,bool allowRestart=true,bool setup=false) {
             var dialog=new Form {Text=setup?"Phonon SAPI setup":"Phonon SAPI update blocked",StartPosition=FormStartPosition.CenterParent,

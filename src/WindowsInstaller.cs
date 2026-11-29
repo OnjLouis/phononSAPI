@@ -178,15 +178,16 @@ namespace PhononSapi {
         static void CheckRestartManager(uint result) {
             if(result!=Success)throw new IOException("Windows could not check which applications are using Phonon. Please retry.",new Win32Exception((int)result));
         }
-        static Process Start(string arguments) {
+        static Process Start(string arguments,bool elevate=true) {
             string executable=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System),"msiexec.exe");
-            var process=Process.Start(new ProcessStartInfo(executable,arguments+" /norestart") {UseShellExecute=true,Verb="runas"});
+            var process=Process.Start(new ProcessStartInfo(executable,arguments+" /norestart") {UseShellExecute=true,Verb=elevate?"runas":""});
             if(process==null)throw new IOException("Windows Installer could not be started.");
             return process;
         }
-        static Process StartInstall(string path,bool quiet=false) {return Start("/i \""+Path.GetFullPath(path)+"\" "+(quiet?"/qn":"/qb+"));}
-        internal static void Install(string path) {using(StartInstall(path)){} }
-        internal static int InstallAndWait(string path,bool quiet=false) {using(var process=StartInstall(path,quiet)){process.WaitForExit();return process.ExitCode;} }
+        internal static string InstallArguments(string path,bool quiet) {return "/i \""+Path.GetFullPath(path)+"\" "+(quiet?"/qn":"/qf");}
+        internal static int InstallAndWait(string path,bool quiet) {
+            using(var process=Start(InstallArguments(path,quiet),quiet)){process.WaitForExit();return process.ExitCode;}
+        }
         internal static void Maintenance(bool remove) {using(Start((remove?"/x ":"/fa ")+InstalledProduct())){} }
     }
 }
