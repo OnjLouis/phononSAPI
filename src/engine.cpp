@@ -7,7 +7,10 @@
 #include <cmath>
 #include <mutex>
 #include <memory>
+#include <optional>
+#include <string_view>
 #include <vector>
+#include "BookmarkTail.h"
 #include "SapiImportEnumerator.h"
 #include "graphics.h"
 #include "SapiTrace.h"
@@ -19,6 +22,24 @@ static const GUID PcmFormat = {0xc31adbae,0x527f,0x4ff5,{0xa2,0x30,0xf6,0x2b,0xb
 static HMODULE module;
 static std::atomic<long> objects{0};
 static bool detaching = false;
+
+static bool shortWord(std::wstring_view text) {
+    constexpr std::wstring_view whitespace=L" \t\r\n";
+    const size_t start=text.find_first_not_of(whitespace);
+    if (start==text.npos) return false;
+    text=text.substr(start,text.find_last_not_of(whitespace)-start+1);
+    constexpr std::wstring_view punctuation=L".?!,;:\u2026\u3002\uff01\uff1f\uff0c\u061f\u060c";
+    return text.size()<=32 && text.find_first_of(whitespace)==text.npos && text.find_first_of(punctuation)==text.npos;
+}
+
+static bool followedByBookmarkedWord(const SPVTEXTFRAG* fragment,std::wstring_view text) {
+    auto next=fragment->pNext;
+    if (fragment->State.eAction!=SPVA_Speak || !fragment->State.Volume || !shortWord(text) ||
+        !next || next->State.eAction!=SPVA_Bookmark) return false;
+    do { next=next->pNext; } while (next && next->State.eAction==SPVA_Bookmark);
+    return next && next->State.eAction==SPVA_Speak && next->pTextStart && next->ulTextLen<=32 &&
+        shortWord({next->pTextStart,next->ulTextLen});
+}
 
 class Child {
     Handle input, output, process, job;
@@ -154,7 +175,8 @@ class Engine final : public ISpTTSEngine, public ISpObjectWithToken {
         }
         return S_OK;
     }
-    HRESULT request(const std::wstring& text, const SPVSTATE& state, ISpTTSEngineSite* site, ULONGLONG& offset) {
+    HRESULT request(const std::wstring& text, const SPVSTATE& state, ISpTTSEngineSite* site, ULONGLONG& offset,
+        bool compactBookmarkTail=false) {
         const bool gpu = setting(L"UseGpu", 1) != 0;
         const auto adapter = gpu ? selectedAdapter() : std::wstring{};
         if (!child) child = acquireChild();
@@ -179,6 +201,11 @@ class Engine final : public ISpTTSEngine, public ISpObjectWithToken {
         request.volume = std::clamp(state.Volume / 100.f,0.f,1.f);
         request.gpu = gpu;
         if (!valid(request) || !child->send(request,input,speaker,locale)) { child->stop(); return E_FAIL; }
+        std::optional<BookmarkTail> tail;
+        if (compactBookmarkTail) tail.emplace(state.Volume);
+        auto emit=[&](const short* audio,size_t count) {
+            return write(site,audio,static_cast<ULONG>(count*sizeof(short)),offset);
+        };
         bool failed = false;
         while (true) {
             Response frame;
@@ -190,12 +217,14 @@ class Engine final : public ISpTTSEngine, public ISpObjectWithToken {
             if (frame.type == Frame::Done) {
                 if (frame.bytes) { child->stop(); return E_FAIL; }
                 if (failed) { child->stop(); return E_FAIL; }
-                return child->aborted ? S_FALSE : S_OK;
+                if (child->aborted) return S_FALSE;
+                return tail ? tail->finish(emit) : S_OK;
             }
             if (frame.type == Frame::Error) { failed = true; continue; }
             if (frame.type != Frame::Audio || frame.bytes % 2) { child->stop(); return E_FAIL; }
             if (!child->aborted && !failed) {
-                HRESULT hr = write(site,data.data(),frame.bytes,offset);
+                HRESULT hr = tail ? tail->push(reinterpret_cast<const short*>(data.data()),frame.bytes/sizeof(short),emit) :
+                    write(site,data.data(),frame.bytes,offset);
                 if (FAILED(hr)) { child->stop(); return hr; }
             }
         }
@@ -287,7 +316,8 @@ public:
                         if (split != text.npos && split > start) end = split + 1;
                         if (end && text[end-1] >= 0xd800 && text[end-1] <= 0xdbff) --end;
                     }
-                    HRESULT hr = request(text.substr(start,end-start),fragment->State,site,offset);
+                    const bool compactTail=start==0 && end==text.size() && followedByBookmarkedWord(fragment,text);
+                    HRESULT hr = request(text.substr(start,end-start),fragment->State,site,offset,compactTail);
                     if (hr != S_OK) return FAILED(hr) ? hr : S_OK;
                     start = end;
                 }

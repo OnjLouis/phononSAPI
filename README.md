@@ -7,6 +7,10 @@ server or first-use download required.
 
 ## Changelog
 
+### 1.0.13
+
+- Reduced excess pauses when an application such as JAWS puts bookmarks between individual words. Bookmarks and explicit pauses are preserved.
+
 ### 1.0.12
 
 - Manual installation uses a standard setup wizard with an optional desktop shortcut.
