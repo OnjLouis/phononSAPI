@@ -7,6 +7,10 @@ server or first-use download required.
 
 ## Changelog
 
+### 1.0.14
+
+- Try **Smooth Say All** in Phonon SAPI settings to shorten some gaps between individually bookmarked words. It is off by default. It preserves bookmarks and explicit pauses, but may not eliminate word-by-word reading in every application.
+
 ### 1.0.13
 
 - Reduced excess pauses when an application such as JAWS puts bookmarks between individual words. Bookmarks and explicit pauses are preserved.

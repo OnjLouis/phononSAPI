@@ -61,6 +61,15 @@ namespace PhononSapi {
                         var languages=(ComboBox)typeof(MainForm).GetField("languages",fields).GetValue(form);
                         var text=(TextBox)typeof(MainForm).GetField("text",fields).GetValue(form);
                         var reset=(Button)typeof(MainForm).GetField("resetSample",fields).GetValue(form);
+                        var smooth=(CheckBox)typeof(MainForm).GetField("smoothSayAll",fields).GetValue(form);
+                        var pause=(ComboBox)typeof(MainForm).GetField("pauseLength",fields).GetValue(form);
+                        Assert(!smooth.Checked && smooth.TabStop && smooth.Parent==pause.Parent &&
+                            smooth.TabIndex==pause.TabIndex+2 && smooth.AccessibilityObject.Name=="Smooth Say All" &&
+                            smooth.AccessibilityObject.Role==AccessibleRole.CheckButton);
+                        smooth.Checked=true;
+                        Assert(Parse(File.ReadAllText(App.PreferencesFile)).SmoothSayAll);
+                        smooth.Checked=false;
+                        Assert(!Parse(File.ReadAllText(App.PreferencesFile)).SmoothSayAll);
                         voices.SelectedItem=voices.Items.Cast<Voice>().First(v=>v.locale=="fr-FR");
                         Assert(text.Text.StartsWith("Bonjour !",StringComparison.Ordinal));
                         text.Text="Keep this";
@@ -75,6 +84,15 @@ namespace PhononSapi {
                 } finally {folderField.SetValue(null,originalFolder);dataField.SetValue(null,originalData);}
             });
             Test("neutral controls use 50",()=>Assert(new Preferences().Rate==50 && new Preferences().Pitch==50));
+            Test("Smooth Say All requires opt-in and persists",()=>{
+                var field=typeof(Preferences).GetField("SmoothSayAll");
+                Assert(field!=null);
+                Assert(!(bool)field.GetValue(Parse("{}")));
+                var enabled=Parse("{\"SmoothSayAll\":true}");
+                Assert((bool)field.GetValue(enabled));
+                Assert((bool)field.GetValue(Parse(App.Json.Serialize(enabled))));
+                Assert(!(bool)field.GetValue(Parse("{\"SmoothSayAll\":false}")));
+            });
             Test("legacy settings retain effective controls",()=>{
                 var old=Parse("{\"Rate\":5,\"Pitch\":-5,\"Volume\":80,\"Voice\":\"saved\"}");
                 Assert(old.Rate==75 && old.Pitch==25 && old.Volume==80 && old.Voice=="saved");

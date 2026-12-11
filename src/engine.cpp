@@ -273,6 +273,7 @@ public:
             return E_INVALIDARG;
         std::lock_guard<std::mutex> lock(mutex);
         traceSpeak(fragment);
+        const bool smoothSayAll=setting(L"SmoothSayAll")==1;
         ULONGLONG offset = 0;
         try {
             for (; fragment; fragment = fragment->pNext) {
@@ -316,7 +317,8 @@ public:
                         if (split != text.npos && split > start) end = split + 1;
                         if (end && text[end-1] >= 0xd800 && text[end-1] <= 0xdbff) --end;
                     }
-                    const bool compactTail=start==0 && end==text.size() && followedByBookmarkedWord(fragment,text);
+                    const bool compactTail=smoothSayAll && start==0 && end==text.size() &&
+                        followedByBookmarkedWord(fragment,text);
                     HRESULT hr = request(text.substr(start,end-start),fragment->State,site,offset,compactTail);
                     if (hr != S_OK) return FAILED(hr) ? hr : S_OK;
                     start = end;

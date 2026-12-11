@@ -50,10 +50,11 @@ namespace PhononSapi {
         public int Pitch = 50;
         public int Volume = 100;
         public int PauseLength;
+        public bool SmoothSayAll;
         public bool PlayOnVoiceChange;
     }
     public static class App {
-        public const string Version = "1.0.13";
+        public const string Version = "1.0.14";
         internal const string UpgradeCode = "{7688E43D-5355-50FC-AFF3-541E76F34049}";
         internal const string SoftwareUrl = "https://onj.me/software";
         internal const string DonationUrl = "https://onj.me/donate";
@@ -132,6 +133,7 @@ namespace PhononSapi {
                 key.SetValue("UseGpu",p.Gpu ? 1 : 0,RegistryValueKind.DWord);
                 key.SetValue("VoiceVariation",p.VoiceVariation,RegistryValueKind.DWord);
                 key.SetValue("PauseLength",p.PauseLength,RegistryValueKind.DWord);
+                key.SetValue("SmoothSayAll",p.SmoothSayAll ? 1 : 0,RegistryValueKind.DWord);
             }
         }
         public static List<Voice> Voices(string folder) {
@@ -500,6 +502,7 @@ namespace PhononSapi {
         readonly NumericUpDown pitch=new NumericUpDown {Minimum=0,Maximum=100,Increment=5};
         readonly NumericUpDown volume=new NumericUpDown {Minimum=0,Maximum=100,Value=100};
         readonly ComboBox pauseLength=new ComboBox {DropDownStyle=ComboBoxStyle.DropDownList};
+        readonly CheckBox smoothSayAll=new CheckBox {Text="Smooth Say All",AutoSize=true};
         readonly ComboBox voiceVariation=new ComboBox {DropDownStyle=ComboBoxStyle.DropDownList};
         readonly CheckBox gpu=new CheckBox {Text="Use &GPU acceleration",AutoSize=true};
         readonly ComboBox graphicsAdapter=new ComboBox {DropDownStyle=ComboBoxStyle.DropDownList,Enabled=false};
@@ -532,6 +535,8 @@ namespace PhononSapi {
             Add(layout,"Pa&use length:",pauseLength);
             pauseLength.Items.AddRange(new object[]{"Default","Shorter","Longer"});
             pauseLength.SelectedIndex=preferences.PauseLength;
+            smoothSayAll.Checked=preferences.SmoothSayAll;
+            Add(layout,"",smoothSayAll);
             Add(layout,"Voic&e variation:",voiceVariation);
             voiceVariation.Items.AddRange(new object[]{"Default","Less","More"});
             voiceVariation.SelectedIndex=preferences.VoiceVariation;
@@ -568,6 +573,7 @@ namespace PhononSapi {
             interval.SelectedIndexChanged+=(s,e)=>Save();
             rate.ValueChanged+=(s,e)=>Save(); pitch.ValueChanged+=(s,e)=>Save(); volume.ValueChanged+=(s,e)=>Save();
             pauseLength.SelectedIndexChanged+=(s,e)=>Save();
+            smoothSayAll.CheckedChanged+=(s,e)=>Save();
             voiceVariation.SelectedIndexChanged+=(s,e)=>Save();
             graphicsAdapter.SelectionChangeCommitted+=(s,e)=>Save();
             voices.SelectedIndexChanged+=(s,e)=>{if(!refreshingVoices)VoiceChanged();};
@@ -701,6 +707,7 @@ namespace PhononSapi {
             preferences.Gpu=gpu.Checked; preferences.Interval=new[]{"never","hourly","daily"}[Math.Max(0,interval.SelectedIndex)];
             preferences.Rate=(int)rate.Value;preferences.Pitch=(int)pitch.Value;preferences.Volume=(int)volume.Value;
             preferences.PauseLength=Math.Max(0,pauseLength.SelectedIndex);
+            preferences.SmoothSayAll=smoothSayAll.Checked;
             preferences.VoiceVariation=Math.Max(0,voiceVariation.SelectedIndex);
             var adapter=graphicsAdapter.SelectedItem as GraphicsChoice;
             if(adapter!=null)preferences.GraphicsAdapter=adapter.Id;
