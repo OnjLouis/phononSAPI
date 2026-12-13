@@ -1,0 +1,71 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "../src/protocol.h"
+#include <algorithm>
+#include <vector>
+#include "../src/LanguagePackPaths.h"
+#include "../src/SapiImportEnumerator.h"
+#include <cassert>
+#include <filesystem>
+#include <fstream>
+
+int wmain(int argc, wchar_t** argv) {
+    using namespace phonon;
+    assert(argc == 2 && SUCCEEDED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED)));
+    const std::filesystem::path root(argv[1]);
+    assert(std::filesystem::is_directory(root) && std::filesystem::is_empty(root));
+    assert(SetEnvironmentVariableW(L"LOCALAPPDATA", root.c_str()));
+    std::atomic<long> objects{0};
+    const auto countTokens = [&](unsigned count, bool expectDutch, bool expectImported) {
+        IEnumSpObjectTokens* raw = nullptr;
+        assert(SUCCEEDED(createImportEnumerator(objects, __uuidof(IEnumSpObjectTokens), reinterpret_cast<void**>(&raw))));
+        std::unique_ptr<IEnumSpObjectTokens, ImportComRelease<IEnumSpObjectTokens>> list(raw);
+        ULONG size = 0;
+        assert(SUCCEEDED(list->GetCount(&size)) && size == count);
+        bool found = false, imported = false;
+        for (ULONG index = 0; index < size; ++index) {
+            ISpObjectToken* entry = nullptr;
+            assert(SUCCEEDED(list->Item(index, &entry)));
+            std::unique_ptr<ISpObjectToken, ImportComRelease<ISpObjectToken>> token(entry);
+            LPWSTR voice = nullptr, locale = nullptr;
+            assert(SUCCEEDED(token->GetStringValue(L"VoiceName", &voice)));
+            if (std::wstring_view(voice) == L"Ingrid") {
+                assert(SUCCEEDED(token->GetStringValue(L"PhononLanguage", &locale)));
+                assert(std::wstring_view(locale) == L"nl");
+                CoTaskMemFree(locale);
+                LPWSTR language = nullptr;
+                ISpDataKey* rawAttributes = nullptr;
+                assert(SUCCEEDED(token->OpenKey(L"Attributes", &rawAttributes)));
+                std::unique_ptr<ISpDataKey, ImportComRelease<ISpDataKey>> attributes(rawAttributes);
+                assert(SUCCEEDED(attributes->GetStringValue(L"Language", &language)) && std::wstring_view(language) == L"413");
+                CoTaskMemFree(language);
+                found = true;
+            }
+            if (std::wstring_view(voice) == L"imported-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") imported = true;
+            CoTaskMemFree(voice);
+        }
+        assert(found == expectDutch && imported == expectImported);
+    };
+    const auto* pack = publishedPack("nl");
+    const auto folder = root / L"Phonon" / L"language-packs" / (L"nl-" + std::wstring(pack->sha256));
+    countTokens(0, false, false);
+    const auto imports = root / L"PhononSAPI" / L"ImportedVoices";
+    std::filesystem::create_directories(imports);
+    std::ofstream(imports / L"imported-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.safetensors") << 'x';
+    std::ofstream(imports / L"imported-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.voice", std::ios::binary) << "PhononImport/1\nImported fixture\nen-GB";
+    countTokens(1, false, true);
+    std::filesystem::create_directories(folder / L"voices");
+    for (const auto* file : {L"config.json", L"tokenizer.json", L"model.safetensors", L"default-voice.safetensors"}) {
+        std::ofstream(folder / file) << 'x';
+    }
+    for (const auto* name : {L"Ingrid", L"Eva", L"Annemiek", L"Thijs", L"Rutger", L"Maarten", L"Unknown"}) {
+        std::ofstream(folder / L"voices" / (std::wstring(name) + L".safetensors")) << 'x';
+    }
+    std::ofstream(folder / L".pack-sha256") << utf8(std::wstring(pack->sha256));
+    countTokens(7, true, true);
+    std::ofstream(folder / L".pack-sha256", std::ios::app) << 'x';
+    countTokens(1, false, true);
+    std::filesystem::rename(folder, folder.parent_path() / L"removed");
+    countTokens(1, false, true);
+    assert(objects == 0);
+    CoUninitialize();
+}

@@ -54,7 +54,7 @@ namespace PhononSapi {
         public bool PlayOnVoiceChange;
     }
     public static class App {
-        public const string Version = "1.0.14";
+        public const string Version = "2.0.0";
         internal const string UpgradeCode = "{7688E43D-5355-50FC-AFF3-541E76F34049}";
         internal const string SoftwareUrl = "https://onj.me/software";
         internal const string DonationUrl = "https://onj.me/donate";
@@ -153,7 +153,9 @@ namespace PhononSapi {
             switch(locale) {
                 case "en-GB":return "English UK";case "en-US":return "English US";case "en":return "English Character Voices";
                 case "fr-FR":return "French";case "de-DE":return "German";case "pt-BR":return "Portuguese Brazil";
-                case "es-ES":return "Spanish Spain";case "es-MX":return "Spanish Mexico";default:return locale;
+                case "es-ES":return "Spanish Spain";case "es-MX":return "Spanish Mexico";
+                default:
+                    return LanguagePack.All.Any(pack=>pack.Locale==locale)?CultureInfo.GetCultureInfo(locale).Parent.DisplayName:locale;
             }
         }
         [STAThread] public static int Main(string[] args) {
@@ -479,6 +481,16 @@ namespace PhononSapi {
                 case "es": Text="\u00a1Hola! As\u00ed suena Phonon en espa\u00f1ol."; break;
                 case "fr": Text="Bonjour ! Voici un aper\u00e7u de Phonon en fran\u00e7ais."; break;
                 case "pt": Text="Ol\u00e1! Este \u00e9 um exemplo da voz do Phonon em portugu\u00eas."; break;
+                case "ar": Text="\u0645\u0631\u062d\u0628\u064b\u0627! \u0647\u0630\u0627 \u0645\u062b\u0627\u0644 \u0639\u0644\u0649 \u0635\u0648\u062a \u0641\u0648\u0646\u0648\u0646 \u0628\u0627\u0644\u0639\u0631\u0628\u064a\u0629."; break;
+                case "fi": Text="Hei! T\u00e4lt\u00e4 Phonon kuulostaa suomeksi."; break;
+                case "hi": Text="\u0928\u092e\u0938\u094d\u0924\u0947! \u092f\u0939 \u0939\u093f\u0902\u0926\u0940 \u092e\u0947\u0902 \u092b\u094b\u0928\u0949\u0928 \u0915\u0940 \u0906\u0935\u093e\u091c\u093c \u0939\u0948\u0964"; break;
+                case "it": Text="Ciao! Ecco come suona Phonon in italiano."; break;
+                case "ja": Text="\u3053\u3093\u306b\u3061\u306f\u3002\u3053\u308c\u306f\u65e5\u672c\u8a9e\u306e\u97f3\u58f0\u30b5\u30f3\u30d7\u30eb\u3067\u3059\u3002"; break;
+                case "ko": Text="\uc548\ub155\ud558\uc138\uc694. \ud55c\uad6d\uc5b4 \uc74c\uc131 \uc608\uc81c\uc785\ub2c8\ub2e4."; break;
+                case "nb": case "no": Text="Hei! Slik h\u00f8res Phonon ut p\u00e5 norsk bokm\u00e5l."; break;
+                case "nl": Text="Hallo! Zo klinkt Phonon in het Nederlands."; break;
+                case "pl": Text="Dzie\u0144 dobry! Tak brzmi Phonon po polsku."; break;
+                case "sv": Text="Hej! S\u00e5 h\u00e4r l\u00e5ter Phonon p\u00e5 svenska."; break;
                 default: Text="Hello! This is how Phonon sounds in English."; break;
             }
             IsCustom=false;
@@ -491,10 +503,19 @@ namespace PhononSapi {
         readonly ImportedVoices imports=new ImportedVoices(App.Data,App.Folder);
         readonly ComboBox languages=new ComboBox {DropDownStyle=ComboBoxStyle.DropDownList};
         readonly ListBox voices=new ListBox();
+        readonly Button previousLanguage=new Button {Text="Previous language",AutoSize=true};
+        readonly Button nextLanguage=new Button {Text="Next language",AutoSize=true};
+        readonly Button previousVoice=new Button {Text="Previous voice",AutoSize=true};
+        readonly Button nextVoice=new Button {Text="Next voice",AutoSize=true};
         readonly TextBox text=new TextBox {Multiline=true,ScrollBars=ScrollBars.Vertical};
         readonly PreviewSample preview=new PreviewSample();
         readonly Button resetSample=new PreviewButton("Reset Sample","Ctrl+R");
         readonly Button manageVoices=new Button {Text="&Manage Imported Voices...",AutoSize=true};
+        readonly Button manageLanguages=new Button {Text="Manage Language Pac&ks...",AutoSize=true};
+        readonly LanguagePackStore packStore=LanguagePackStore.ForCurrentUser();
+        readonly LanguagePackBatch packBatch;
+        LanguagePack[] installedPacks=new LanguagePack[0];
+        bool waitingForPackCancellation;
         bool synchronizingPreview;
         bool refreshingVoices, voiceChangesEnabled;
         readonly CheckBox playOnVoiceChange=new CheckBox {Text="Pla&y when voice changes",AutoSize=true};
@@ -507,7 +528,7 @@ namespace PhononSapi {
         readonly CheckBox gpu=new CheckBox {Text="Use &GPU acceleration",AutoSize=true};
         readonly ComboBox graphicsAdapter=new ComboBox {DropDownStyle=ComboBoxStyle.DropDownList,Enabled=false};
         readonly ComboBox interval=new ComboBox {DropDownStyle=ComboBoxStyle.DropDownList};
-        readonly Label status=new Label {AutoSize=true,Text="Ready",AccessibleName="Activity"};
+        readonly PackActivityLabel status=new PackActivityLabel {AutoSize=true,Text="Ready"};
         readonly TextBox backend=new TextBox {ReadOnly=true,Multiline=true,Height=45};
         int importedCount;
         DiagnosticsDialog diagnosticsWindow;
@@ -518,17 +539,31 @@ namespace PhononSapi {
         readonly System.Windows.Forms.Timer backendTimer=new System.Windows.Forms.Timer {Interval=2000};
         readonly CancellationTokenSource closing=new CancellationTokenSource();
         public MainForm() {
+            packBatch=new LanguagePackBatch(packStore);
+            packBatch.DownloadReady+=pack=>{
+                RefreshPacks();
+                string message=App.LanguageName(pack.Locale)+" is ready.";
+                var dialog=ActiveForm as ManageLanguagesDialog;
+                if(dialog!=null && dialog.Owner==this)dialog.AnnounceReady(message);
+                else if(ActiveForm==this)status.Announce(message);
+                else status.Text=message;
+            };
             Updater.CleanOldDownloads(Path.Combine(App.Data,"updates"),DateTime.UtcNow);
             Text="Phonon SAPI "+App.Version; MinimumSize=new Size(640,660); Size=new Size(720,740);
             var layout=new TableLayoutPanel {Dock=DockStyle.Fill,ColumnCount=2,Padding=new Padding(12),AutoScroll=true};
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize)); layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
             Controls.Add(layout);
             var saved=catalogue.FirstOrDefault(v=>v.legacyId==preferences.Voice);if(saved!=null)preferences.Voice=saved.id;
-            Add(layout,"&Language:",languages); languages.Items.Add(new LanguageChoice());
-            languages.Items.AddRange(catalogue.Select(v=>v.locale).Distinct().Select(x=>new LanguageChoice{Locale=x}).Cast<object>().ToArray());
+            installedPacks=LanguagePack.All.Where(packStore.Installed).ToArray();
+            Add(layout,"",previousLanguage);
+            Add(layout,"&Language:",languages); RefreshLanguageChoices();
+            Add(layout,"",nextLanguage);
+            Add(layout,"",previousVoice);
             Add(layout,"&Voice:",voices); voices.Height=160;
+            Add(layout,"",nextVoice);
             playOnVoiceChange.Checked=preferences.PlayOnVoiceChange;
             Add(layout,"",playOnVoiceChange);
+            Add(layout,"",manageLanguages);
             Add(layout,"",manageVoices);
             Add(layout,"Te&xt:",text); text.Height=100;
             Add(layout,"&Rate:",rate); Add(layout,"Pi&tch:",pitch); Add(layout,"V&olume:",volume);
@@ -568,7 +603,9 @@ namespace PhononSapi {
             software.Click+=(s,e)=>OpenWebsite(App.SoftwareUrl);donate.Click+=(s,e)=>OpenWebsite(App.DonationUrl);
             text.TextChanged+=(s,e)=>{if(!synchronizingPreview)preview.Edit(text.Text);};
             resetSample.Click+=(s,e)=>{Stop();preview.Reset(PreviewLocale());UpdatePreview();};
-            languages.SelectedIndexChanged+=(s,e)=>{if(!refreshingVoices)RefreshVoices();}; languages.SelectedIndex=0;
+            languages.SelectedIndexChanged+=(s,e)=>{if(!refreshingVoices)RefreshVoices();}; RefreshVoices();
+            previousLanguage.Click+=(s,e)=>StepLanguage(-1);nextLanguage.Click+=(s,e)=>StepLanguage(1);
+            previousVoice.Click+=(s,e)=>StepVoice(-1);nextVoice.Click+=(s,e)=>StepVoice(1);
             gpu.CheckedChanged+=(s,e)=>{graphicsAdapter.Enabled=gpu.Checked && graphicsAdapter.Items.Count>1;Save();};
             interval.SelectedIndexChanged+=(s,e)=>Save();
             rate.ValueChanged+=(s,e)=>Save(); pitch.ValueChanged+=(s,e)=>Save(); volume.ValueChanged+=(s,e)=>Save();
@@ -580,13 +617,18 @@ namespace PhononSapi {
             playOnVoiceChange.CheckedChanged+=(s,e)=>Save();
             voiceChangesEnabled=true;
             manageVoices.Click+=(s,e)=>ManageVoices();
+            manageLanguages.Click+=(s,e)=>{
+                ReleaseSpeech();
+                using(var dialog=new ManageLanguagesDialog(packBatch))dialog.ShowDialog(this);
+                RefreshPacks();manageLanguages.Focus();
+            };
             play.Click+=(s,e)=>Play(); stop.Click+=(s,e)=>Stop();
             install.Click+=(s,e)=>Maintenance(false); remove.Click+=(s,e)=>Maintenance(true);
             help.Click+=(s,e)=>Process.Start(new ProcessStartInfo(Path.Combine(App.Folder,"Manual.html")){UseShellExecute=true});
             diagnostics.Click+=(s,e)=>{if(diagnosticsWindow==null || diagnosticsWindow.IsDisposed)diagnosticsWindow=new DiagnosticsDialog(App.Data);diagnosticsWindow.Show(this);diagnosticsWindow.BringToFront();};
             check.Click+=async(s,e)=>await Check(true);
             timer.Tick+=async(s,e)=>await Check(false); Shown+=async(s,e)=>{timer.Start();backendTimer.Start();RefreshBackend();ShowStartupUpdateNotice();await Check(false);};
-            backendTimer.Tick+=(s,e)=>RefreshBackend();
+            backendTimer.Tick+=(s,e)=>{RefreshPacks();RefreshBackend();};
             Shown+=async(s,e)=>{
                 var found=await Task.Run(()=>GraphicsChoice.Discover());
                 if(IsDisposed || closing.IsCancellationRequested)return;
@@ -604,7 +646,8 @@ namespace PhononSapi {
                     graphicsAdapter.Enabled=gpu.Checked && graphicsAdapter.Items.Count>1;
                 } finally {graphicsAdapter.EndUpdate();}
             };
-            FormClosing+=(s,e)=>{closing.Cancel();timer.Stop();backendTimer.Stop();ReleaseSpeech();Save();if(diagnosticsWindow!=null)diagnosticsWindow.Close();};
+            FormClosing+=ConfirmPackShutdown;
+            FormClosing+=(s,e)=>{if(e.Cancel)return;closing.Cancel();timer.Stop();backendTimer.Stop();ReleaseSpeech();Save();if(diagnosticsWindow!=null)diagnosticsWindow.Close();};
             FormClosed+=(s,e)=>{timer.Dispose();backendTimer.Dispose();closing.Dispose();};
         }
         void ShowStartupUpdateNotice() {
@@ -633,6 +676,39 @@ namespace PhononSapi {
             control.TabIndex=row*2+1;
             control.Dock=DockStyle.Fill; control.Margin=new Padding(4,4,4,8); panel.Controls.Add(control,1,row);
         }
+        async void ConfirmPackShutdown(object sender,FormClosingEventArgs args) {
+            if(!packBatch.Busy)return;
+            if(args.CloseReason!=CloseReason.UserClosing){packBatch.Cancel();return;}
+            args.Cancel=true;
+            string message=packBatch.Removing?"Language removal is in progress. Cancel it and close Phonon SAPI?":
+                "Language downloads are still running. Cancel them and close Phonon SAPI? Choose No to keep downloading.";
+            if(waitingForPackCancellation || MessageBox.Show(this,message,
+                Text,MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+            waitingForPackCancellation=true;
+            packBatch.Cancel();await packBatch.Work;
+            if(!IsDisposed)Close();
+        }
+        void RefreshLanguageChoices() {
+            var current=languages.SelectedItem as LanguageChoice;
+            var locales=catalogue.Select(v=>v.locale).Concat(installedPacks.Select(pack=>pack.Locale)).Distinct();
+            refreshingVoices=true;languages.BeginUpdate();
+            try {
+                languages.Items.Clear();languages.Items.Add(new LanguageChoice());
+                languages.Items.AddRange(locales.Select(locale=>new LanguageChoice{Locale=locale}).Cast<object>().ToArray());
+                if(current!=null)languages.SelectedItem=languages.Items.Cast<LanguageChoice>().FirstOrDefault(choice=>choice.Locale==current.Locale);
+                if(languages.SelectedIndex<0)languages.SelectedIndex=0;
+            } finally {languages.EndUpdate();refreshingVoices=false;}
+        }
+        void RefreshPacks() {
+            var updated=LanguagePack.All.Where(packStore.Installed).ToArray();
+            if(updated.SequenceEqual(installedPacks))return;
+            var voice=voices.SelectedItem as Voice;
+            bool lost=voice!=null && voice.id.StartsWith("pack-",StringComparison.Ordinal) && !updated.Any(pack=>pack.Locale==voice.locale);
+            if(lost)ReleaseSpeech();
+            installedPacks=updated;RefreshLanguageChoices();
+            var fallback=lost?catalogue.FirstOrDefault(v=>v.name=="Freya"):null;
+            RefreshVoices(fallback==null?null:fallback.id);
+        }
         void RefreshVoices(string preferred=null) {
             var selected=voices.SelectedItem as Voice;
             string name=preferred??(selected==null?preferences.Voice:selected.id);
@@ -641,6 +717,13 @@ namespace PhononSapi {
             catch(IOException error){App.Log(error.Message);}
             catch(UnauthorizedAccessException error){App.Log(error.Message);}
             importedCount=available.Count-catalogue.Count;
+            available.AddRange(installedPacks.SelectMany(pack=>pack.Voices.OrderBy(voice=>voice).Select(voice=>new Voice {
+                id="pack-"+pack.Code+"-"+voice,name=voice,locale=pack.Locale,language=pack.Code
+            })));
+            if(name!=null && name.StartsWith("pack-",StringComparison.Ordinal) && !available.Any(v=>v.id==name)) {
+                var fallback=available.FirstOrDefault(v=>v.name=="Freya");
+                if(fallback!=null)name=fallback.id;
+            }
             RefreshBackend();
             refreshingVoices=true;
             voices.BeginUpdate();
@@ -657,12 +740,40 @@ namespace PhononSapi {
             var current=voices.SelectedItem as Voice;
             if((current==null?null:current.id)!=(selected==null?null:selected.id)) VoiceChanged();
             else FollowPreview();
+            RefreshStepButtons();
         }
         void VoiceChanged() {
             FollowPreview();
+            RefreshStepButtons();
             if(!voiceChangesEnabled)return;
             Save();
             if(playOnVoiceChange.Checked)Play();
+        }
+        internal static int AdjacentIndex(int count,int selected,int offset) {
+            return count>1 && selected>=0 && selected<count?(selected+offset+count)%count:-1;
+        }
+        void StepLanguage(int offset) {
+            int next=AdjacentIndex(languages.Items.Count,languages.SelectedIndex,offset);
+            if(next>=0)languages.SelectedIndex=next;
+        }
+        void StepVoice(int offset) {
+            int next=AdjacentIndex(voices.Items.Count,voices.SelectedIndex,offset);
+            if(next>=0)voices.SelectedIndex=next;
+        }
+        void RefreshStepButtons() {
+            int index=AdjacentIndex(languages.Items.Count,languages.SelectedIndex,-1);
+            SetStep(previousLanguage,index<0?null:languages.Items[index].ToString());
+            index=AdjacentIndex(languages.Items.Count,languages.SelectedIndex,1);
+            SetStep(nextLanguage,index<0?null:languages.Items[index].ToString());
+            index=AdjacentIndex(voices.Items.Count,voices.SelectedIndex,-1);
+            SetStep(previousVoice,index<0?null:((Voice)voices.Items[index]).name);
+            index=AdjacentIndex(voices.Items.Count,voices.SelectedIndex,1);
+            SetStep(nextVoice,index<0?null:((Voice)voices.Items[index]).name);
+        }
+        internal static void SetStep(Button button,string destination) {
+            string label=destination==null?button.Text:button.Text+": "+destination;
+            if(button.AccessibleName!=label)button.AccessibleName=label;
+            button.Enabled=destination!=null;
         }
         void ManageVoices() {
             Stop();
@@ -695,8 +806,9 @@ namespace PhononSapi {
             finally {synchronizingPreview=false;}
         }
         void RefreshBackend() {
+            string names=string.Join(", ",installedPacks.Select(pack=>App.LanguageName(pack.Locale)).OrderBy(name=>name));
             string value="Built-in voices: "+catalogue.Count+". Imported voices: "+importedCount+"."+Environment.NewLine+
-                BackendStatus.Current(gpu.Checked);
+                (names.Length==0?"":"Downloaded languages: "+names+"."+Environment.NewLine)+BackendStatus.Current(gpu.Checked);
             if(backend.Text!=value)backend.Text=value;
         }
         void OpenWebsite(string url) {
@@ -737,11 +849,19 @@ namespace PhononSapi {
         }
         void Maintenance(bool remove) {
             Stop();
+            if(packBatch.Busy) {
+                MessageBox.Show(this,"Wait for the language operation to finish first.",Text,MessageBoxButtons.OK,MessageBoxIcon.Information);
+                return;
+            }
             if(MessageBox.Show(this,remove?"Remove Phonon SAPI and its voice registrations? Your saved preferences will be kept. This settings window will close.":"Repair the Phonon SAPI installation? This settings window will close. Close other applications using these voices first.","Phonon SAPI",MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return;
             try{WindowsInstaller.Maintenance(remove);Close();}catch(Exception error){MessageBox.Show(this,error.Message,"Phonon SAPI");}
         }
         async Task Check(bool manual) {
             if(checking || closing.IsCancellationRequested || (!manual && preferences.Interval=="never")) return;
+            if(packBatch.Busy) {
+                if(manual)MessageBox.Show(this,"Wait for the language operation to finish before checking for updates.",Text,MessageBoxButtons.OK,MessageBoxIcon.Information);
+                return;
+            }
             double hours=preferences.Interval=="hourly"?1:24;
             if(!manual && (DateTime.UtcNow-preferences.LastCheck).TotalHours<hours) return;
             checking=true;check.Enabled=false;
@@ -785,6 +905,7 @@ namespace PhononSapi {
                     ShowStartupUpdateNotice();
                     return;
                 }
+                if(packBatch.Busy)return;
                 CooperativeUpdate.Start(installer,update,choice==UpdateChoice.CloseAppsAndInstall?approved:null);
                 Close();
             } catch(OperationCanceledException) {} catch(Exception error) {

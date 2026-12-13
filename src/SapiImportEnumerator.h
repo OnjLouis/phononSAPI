@@ -7,6 +7,7 @@
 #include <sapiddk.h>
 #include <sperror.h>
 #include "SapiImportedVoice.h"
+#include "LanguagePackVoices.h"
 
 #ifdef __MINGW32__
 __CRT_UUID_DECL(SpObjectTokenEnum, 0x3918d75f, 0x0acb, 0x41f2, 0xb7, 0x33, 0x92, 0xaa, 0x15, 0xbc, 0xec, 0xf6)
@@ -29,6 +30,7 @@ inline constexpr ImportLocale ImportLocales[] = {
 struct ImportMetadata {
     std::wstring id, name;
     ImportLocale locale;
+    std::wstring modelName;
 };
 
 inline std::shared_ptr<ImportMetadata> readImportMetadata(const std::wstring& folder, const std::wstring& filename) {
@@ -74,7 +76,7 @@ inline std::shared_ptr<ImportMetadata> readImportMetadata(const std::wstring& fo
     if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.data(), static_cast<int>(separator), name.data(), count) ||
         std::any_of(name.begin(), name.end(), [](wchar_t ch) { return ch < L' ' || (ch >= 0x7f && ch <= 0x9f); }) ||
         name.find_first_not_of(L' ') == name.npos) return {};
-    return std::make_shared<ImportMetadata>(ImportMetadata{id, std::move(name), *locale});
+    return std::make_shared<ImportMetadata>(ImportMetadata{id, std::move(name), *locale, {}});
 }
 
 inline HRESULT copyImportString(std::wstring_view value, wchar_t** out) {
@@ -123,7 +125,7 @@ public:
         } else {
             if (!name || !*name) return copyImportString(data->name, out);
             if (is(L"CLSID")) return copyImportString(ImportEngineClass, out);
-            if (is(L"VoiceName")) return copyImportString(data->id, out);
+            if (is(L"VoiceName")) return copyImportString(data->modelName.empty() ? data->id : data->modelName, out);
             if (is(L"PhononLanguage")) return copyImportString(data->locale.native, out);
         }
         return SPERR_NOT_FOUND;
@@ -163,6 +165,32 @@ inline HRESULT createImportEnumerator(std::atomic<long>& objects, REFIID id, voi
         if (FAILED(hr)) return hr;
         std::unique_ptr<ISpObjectTokenEnumBuilder, ImportComRelease<ISpObjectTokenEnumBuilder>> builder(raw);
         if (FAILED(hr = builder->SetAttribs(nullptr, nullptr))) return hr;
+        const auto add = [&](const std::shared_ptr<ImportMetadata>& data) -> HRESULT {
+            ISpObjectTokenInit* rawToken = nullptr;
+            auto result = CoCreateInstance(__uuidof(SpObjectToken), nullptr, CLSCTX_INPROC_SERVER,
+                                           __uuidof(ISpObjectTokenInit), reinterpret_cast<void**>(&rawToken));
+            if (FAILED(result)) return result;
+            std::unique_ptr<ISpObjectTokenInit, ImportComRelease<ISpObjectTokenInit>> token(rawToken);
+            std::unique_ptr<ImportDataKey, ImportComRelease<ImportDataKey>> key(new ImportDataKey(objects, data));
+            const auto tokenId = std::wstring(SPCAT_VOICES) + ImportEnumeratorPath + data->id;
+            if (FAILED(result = token->InitFromDataKey(SPCAT_VOICES, tokenId.c_str(), key.get()))) return result;
+            ISpObjectToken* item = token.get();
+            return builder->AddTokens(1, &item);
+        };
+        const auto local = localAppData();
+        for (const auto& list : PublishedPackVoices) {
+            const auto* pack = publishedPack(list.language);
+            if (!pack) continue;
+            const auto path = installedPackPath(local, *pack);
+            if (path.empty()) continue;
+            for (const auto* name : list.names) {
+                if (!name || !hasPackAttributes(path + L"\\voices\\" + name + L".safetensors", false)) continue;
+                auto tokenId = std::wstring(L"pack-") + list.native + L"-" + name;
+                const ImportLocale locale{list.language, list.native, list.lcid};
+                auto data = std::make_shared<ImportMetadata>(ImportMetadata{std::move(tokenId), name, locale, name});
+                if (FAILED(hr = add(data))) return hr;
+            }
+        }
         const auto folder = voiceStorage();
         if (folder.empty()) return builder->QueryInterface(id, out);
         WIN32_FIND_DATAW found{};
@@ -175,16 +203,7 @@ inline HRESULT createImportEnumerator(std::atomic<long>& objects, REFIID id, voi
             if (found.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)) continue;
             const auto data = readImportMetadata(folder, found.cFileName);
             if (!data) continue;
-            ISpObjectTokenInit* rawToken = nullptr;
-            hr = CoCreateInstance(__uuidof(SpObjectToken), nullptr, CLSCTX_INPROC_SERVER, __uuidof(ISpObjectTokenInit),
-                                  reinterpret_cast<void**>(&rawToken));
-            if (FAILED(hr)) return hr;
-            std::unique_ptr<ISpObjectTokenInit, ImportComRelease<ISpObjectTokenInit>> token(rawToken);
-            std::unique_ptr<ImportDataKey, ImportComRelease<ImportDataKey>> key(new ImportDataKey(objects, data));
-            const auto tokenId = std::wstring(SPCAT_VOICES) + ImportEnumeratorPath + data->id;
-            if (FAILED(hr = token->InitFromDataKey(SPCAT_VOICES, tokenId.c_str(), key.get()))) return hr;
-            ISpObjectToken* item = token.get();
-            if (FAILED(hr = builder->AddTokens(1, &item))) return hr;
+            if (FAILED(hr = add(data))) return hr;
         } while (++scanned < MaxRecords && FindNextFileW(search.handle, &found));
         return builder->QueryInterface(id, out);
     } catch (const std::bad_alloc&) { return E_OUTOFMEMORY; }

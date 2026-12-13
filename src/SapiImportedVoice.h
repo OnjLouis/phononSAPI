@@ -3,18 +3,23 @@
 #include <shlobj.h>
 
 namespace phonon {
-inline std::wstring voiceStorage() {
+inline std::wstring localAppData() {
 #ifdef PHONON_IMPORT_TEST
     wchar_t local[32768];
     DWORD size = GetEnvironmentVariableW(L"LOCALAPPDATA", local, 32768);
     if (!size || size >= 32768) return {};
-    return std::wstring(local, size) + L"\\PhononSAPI\\ImportedVoices";
+    return std::wstring(local, size);
 #else
     PWSTR path = nullptr;
     if (FAILED(SHGetKnownFolderPath(FOLDERID_LocalAppData, KF_FLAG_DEFAULT, nullptr, &path))) return {};
     std::unique_ptr<wchar_t, decltype(&CoTaskMemFree)> owner(path, CoTaskMemFree);
-    return std::wstring(path) + L"\\PhononSAPI\\ImportedVoices";
+    return std::wstring(path);
 #endif
+}
+
+inline std::wstring voiceStorage() {
+    const auto local = localAppData();
+    return local.empty() ? std::wstring{} : local + L"\\PhononSAPI\\ImportedVoices";
 }
 
 inline bool importedVoiceId(const std::string& id) {

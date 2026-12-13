@@ -7,6 +7,15 @@ server or first-use download required.
 
 ## Changelog
 
+### 2.0.0
+
+- Ten downloadable languages add 58 voices, available in both 32-bit and
+  64-bit speech applications. The original five languages remain bundled.
+- Manage Language Packs supports batch download and removal, Select all,
+  and completion notices. Installed languages appear first, and Status lists them.
+- Previous and Next announce their destination and wrap in both preview pickers.
+- Closing settings during a download asks whether to cancel and close or keep downloading.
+
 ### 1.0.14
 
 - Try **Smooth Say All** in Phonon SAPI settings to shorten some gaps between individually bookmarked words. It is off by default. It preserves bookmarks and explicit pauses, but may not eliminate word-by-word reading in every application.
@@ -104,6 +113,23 @@ you can choose how to proceed. Scheduled checks still ask before installing.
 The preview sample follows the selected voice's language. Your own text stays
 in the box when you switch voices. **Reset Sample** restores the example for the
 selected voice.
+
+## Downloadable languages
+
+Use **Manage Language Packs** to see download sizes. Installed packs appear
+first when the list opens. Use **Select all** or Control+A to select every
+pack, or select the specific packs you want, then choose **Download** or
+**Remove**. Close the dialog to continue the download while settings stays open.
+Phonon shares these
+downloads with its screen-reader add-on on the same Windows account, so
+removing a pack removes it from both editions. If an application still lists
+a removed voice, reopen its voice picker or restart the application; the
+removed voice will use a built-in fallback in the meantime.
+
+Optional packs: Arabic, Dutch, Finnish, Hindi, Italian, Japanese, Korean,
+Norwegian Bokmal, Polish and Swedish. They work offline after download.
+
+## Imported voices
 
 Open **Manage Imported Voices** to find all your imports in one list. Use
 **Add Voice** to choose a compatible `.safetensors` file. Use **Preview Voice**

@@ -10,6 +10,7 @@
 #include <memory>
 #include <vector>
 #include "SapiImportedVoice.h"
+#include "LanguagePackPaths.h"
 #include "pause_length.h"
 
 using namespace phonon;
@@ -54,6 +55,7 @@ struct Native {
     void (*free)(void*);
     bool (*importVoice)(void*, const uint8_t*, size_t) = nullptr;
     std::string activeImport;
+    std::wstring loadedModel;
     const char* (*error)(void*);
     ~Native() { if (engine) free(engine); if (library) FreeLibrary(library); }
     template<class T> void symbol(T& fn, const char* name) {
@@ -82,15 +84,18 @@ struct Native {
         activeImport.clear();
         return voice(engine, id.c_str());
     }
-    void open(bool gpu) {
+    void open(bool gpu, const std::wstring& path, const char* locale) {
         if (!IsProcessorFeaturePresent(40)) throw std::runtime_error("An AVX2-capable processor is required");
-        std::string model = utf8(directory() + L"\\model");
+        if (engine && loadedModel == path) return;
+        if (engine) { free(engine); engine = nullptr; }
+        activeImport.clear();
+        std::string model = utf8(path);
         if (gpu) {
             HMODULE vulkan = LoadLibraryExW(L"vulkan-1.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
             if (vulkan) {
                 const auto id = selectedAdapter();
                 const auto bytes = id.empty() ? AdapterId{} : decodeAdapter(id);
-                engine = createVulkan(model.c_str(), "en", id.empty() ? nullptr : bytes.data());
+                engine = createVulkan(model.c_str(), locale, id.empty() ? nullptr : bytes.data());
                 Result result{};
                 size_t samples = 0;
                 auto discard = [](const float*, size_t n, void* user) -> bool {
@@ -105,12 +110,31 @@ struct Native {
             }
         }
         bool accelerated = engine != nullptr;
-        if (!engine) engine = create(model.c_str(), 0, "en");
-        if (!engine) throw std::runtime_error("Cannot initialize the bundled model");
+        if (!engine) engine = create(model.c_str(), 0, locale);
+        if (!engine) throw std::runtime_error("Cannot initialize the speech model");
+        loadedModel = path;
         const char* name = accelerated ? gpuName(engine) : nullptr;
         if (status) status->set(accelerated ? Backend::Vulkan : (gpu ? Backend::CpuFallback : Backend::Cpu), name);
-        log(name && *name ? std::string("Initialized Vulkan synthesis: ") + name :
-            accelerated ? "Initialized Vulkan synthesis" : (gpu ? "GPU unavailable; initialized CPU fallback" : "Initialized CPU synthesis"));
+        const std::string backend = name && *name ? std::string("Initialized Vulkan synthesis: ") + name :
+                 accelerated ? "Initialized Vulkan synthesis" : (gpu ? "GPU unavailable; initialized CPU fallback" : "Initialized CPU synthesis");
+        log(backend + " (model language " + locale + ")");
+    }
+
+    void open(bool gpu) { open(gpu, directory() + L"\\model", "en"); }
+
+    void prepareVoice(bool gpu, std::string& locale, std::string& voiceName) {
+        const auto* pack = publishedPack(locale);
+        if (!pack) { open(gpu); return; }
+
+        const auto path = installedPackPath(localAppData(), *pack);
+        if (!path.empty()) {
+            try { open(gpu, path, locale.c_str()); return; }
+            catch (const std::runtime_error& error) { log(error.what()); }
+        }
+        // A stale voice token can survive in a client after a shared pack is removed.
+        open(gpu);
+        locale = "en";
+        voiceName = "Freya";
     }
 };
 struct Sink {
@@ -252,8 +276,13 @@ int wmain(int argc, wchar_t** argv) {
                 !readExact(input, language.data(), language.size())) return 3;
             if (text.find('\0') != text.npos || voice.find('\0') != voice.npos ||
                 language.find('\0') != language.npos) return 3;
+            if (WaitForSingleObject(cancel, 0) == WAIT_OBJECT_0) {
+                Response done{Magic, Frame::Done, 0};
+                if (!writeExact(output, &done, sizeof(done))) return 0;
+                continue;
+            }
             try {
-                if (!native.engine) native.open(request.gpu != 0);
+                native.prepareVoice(request.gpu != 0, language, voice);
                 if (!native.selectVoice(voice) || !native.language(native.engine, language.c_str()))
                     throw std::runtime_error("The requested voice or language is unavailable");
                 if (!native.temperature(native.engine, voiceTemperature()))

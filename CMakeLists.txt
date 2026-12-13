@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(PhononSAPI VERSION 1.0.14 LANGUAGES C CXX)
+project(PhononSAPI VERSION 2.0.0 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 if(NOT WIN32)
@@ -53,6 +53,8 @@ if(CMAKE_SIZEOF_VOID_P EQUAL 8)
   file(TO_NATIVE_PATH "${CMAKE_SOURCE_DIR}/src/RestartUpdate.cs" RESTART_UPDATE_SOURCE)
   file(TO_NATIVE_PATH "${CMAKE_SOURCE_DIR}/src/CooperativeUpdate.cs" COOPERATIVE_UPDATE_SOURCE)
   file(TO_NATIVE_PATH "${CMAKE_SOURCE_DIR}/src/ImportedVoices.cs" IMPORT_SOURCE)
+  file(TO_NATIVE_PATH "${CMAKE_SOURCE_DIR}/src/LanguagePackStore.cs" PACK_STORE_SOURCE)
+  file(TO_NATIVE_PATH "${CMAKE_SOURCE_DIR}/src/ManageLanguages.cs" PACK_DIALOG_SOURCE)
   file(TO_NATIVE_PATH "${CMAKE_BINARY_DIR}/PhononSAPI.exe" MANAGER_OUTPUT)
   add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/PhononSAPI.exe"
     COMMAND "${CSC}" /nologo /target:winexe /platform:x64 /optimize+
@@ -60,7 +62,9 @@ if(CMAKE_SIZEOF_VOID_P EQUAL 8)
       /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Web.Extensions.dll
       /r:System.Net.Http.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll /r:Microsoft.CSharp.dll
       "${MANAGER_SOURCE}" "${INSTALLER_SOURCE}" "${RESTART_UPDATE_SOURCE}" "${COOPERATIVE_UPDATE_SOURCE}" "${IMPORT_SOURCE}"
-    DEPENDS src/Manager.cs src/WindowsInstaller.cs src/RestartUpdate.cs src/CooperativeUpdate.cs src/ImportedVoices.cs VERBATIM)
+      "${PACK_STORE_SOURCE}" "${PACK_DIALOG_SOURCE}"
+    DEPENDS src/Manager.cs src/WindowsInstaller.cs src/RestartUpdate.cs src/CooperativeUpdate.cs src/ImportedVoices.cs
+      src/LanguagePackStore.cs src/ManageLanguages.cs VERBATIM)
   add_custom_target(PhononSettings ALL DEPENDS "${CMAKE_BINARY_DIR}/PhononSAPI.exe")
   configure_file(src/PhononSAPI.exe.config "${CMAKE_BINARY_DIR}/PhononSAPI.exe.config" COPYONLY)
   set(PHONON_SETUP_MSI "" CACHE FILEPATH "MSI to embed in the Phonon setup application")
@@ -83,9 +87,9 @@ if(CMAKE_SIZEOF_VOID_P EQUAL 8)
         /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Web.Extensions.dll
         /r:System.Net.Http.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll /r:Microsoft.CSharp.dll
         "${MANAGER_SOURCE}" "${INSTALLER_SOURCE}" "${RESTART_UPDATE_SOURCE}"
-        "${COOPERATIVE_UPDATE_SOURCE}" "${IMPORT_SOURCE}" "${CMAKE_SOURCE_DIR}/src/Setup.cs"
+        "${COOPERATIVE_UPDATE_SOURCE}" "${IMPORT_SOURCE}" "${PACK_STORE_SOURCE}" "${PACK_DIALOG_SOURCE}" "${CMAKE_SOURCE_DIR}/src/Setup.cs"
       DEPENDS src/Manager.cs src/WindowsInstaller.cs src/RestartUpdate.cs src/CooperativeUpdate.cs src/ImportedVoices.cs
-        src/Setup.cs installer/Setup.manifest ${SETUP_DEPENDS} VERBATIM)
+        src/LanguagePackStore.cs src/ManageLanguages.cs src/Setup.cs installer/Setup.manifest ${SETUP_DEPENDS} VERBATIM)
     add_custom_target(PhononSetup ALL DEPENDS "${CMAKE_BINARY_DIR}/Phonon-SAPI-Setup.exe")
   endif()
 endif()
