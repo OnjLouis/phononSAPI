@@ -128,8 +128,8 @@ struct Native {
 
         const auto path = installedPackPath(localAppData(), *pack);
         if (!path.empty()) {
-            try { open(gpu, path, locale.c_str()); return; }
-            catch (const std::runtime_error& error) { log(error.what()); }
+            open(gpu, path, locale.c_str());
+            return;
         }
         // A stale voice token can survive in a client after a shared pack is removed.
         open(gpu);

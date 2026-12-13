@@ -186,8 +186,9 @@ inline HRESULT createImportEnumerator(std::atomic<long>& objects, REFIID id, voi
             for (const auto* name : list.names) {
                 if (!name || !hasPackAttributes(path + L"\\voices\\" + name + L".safetensors", false)) continue;
                 auto tokenId = std::wstring(L"pack-") + list.native + L"-" + name;
+                auto description = std::wstring(name) + L" - Phonon (" + list.displayLanguage + L")";
                 const ImportLocale locale{list.language, list.native, list.lcid};
-                auto data = std::make_shared<ImportMetadata>(ImportMetadata{std::move(tokenId), name, locale, name});
+                auto data = std::make_shared<ImportMetadata>(ImportMetadata{std::move(tokenId), std::move(description), locale, name});
                 if (FAILED(hr = add(data))) return hr;
             }
         }

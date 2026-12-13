@@ -7,6 +7,14 @@ server or first-use download required.
 
 ## Changelog
 
+### 2.0.1
+
+- Downloaded voices use their own language models in SAPI instead of
+  incorrectly speaking with an English voice.
+- Downloaded voices show their Phonon name and language in Windows voice lists,
+  just like the built-in voices.
+- Windows Installer keeps a local copy of the matching package for offline repairs.
+
 ### 2.0.0
 
 - Ten downloadable languages add 58 voices, available in both 32-bit and

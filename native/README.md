@@ -8,35 +8,14 @@ LLVM-MinGW builds need `SAPI_DDK_INCLUDE` pointing to the Windows SDK's `um`
 folder containing `sapiddk.h`; only that header is copied into the build tree,
 avoiding incompatible mixed Windows SDK/MinGW foundational headers.
 
-The host uses the same native Phonon ABI and payload as
-[Phonon for NVDA](https://github.com/OnjLouis/phononNVDA/tree/main/native):
-Gradium `xn-ptts` v0.5.0, revision
-`e851445158f07061f063e3edff0080f9426c0da2`, with the supplied Windows/Vulkan
-patches applied before building. Those patches add Vulkan compute unit 3, bound
-the CPU pool and fix Vulkan initialization cleanup. Apply `ptts-performance.patch`
-after `ptts-windows.patch` for the merged upstream flow-conditioning and bounded
-voice-cache improvements ([PR 296](https://github.com/gradium-ai/xn-ptts/pull/296)
-and [PR 325](https://github.com/gradium-ai/xn-ptts/pull/325)). Credit to David Blum
-and Rudraksh Karpe for those changes. They preserve the existing ABI, model and
-sampling defaults. The source and patches must
-be retained when rebuilding the native DLL. The matching LLVM libunwind runtime
-is required beside `ptts_ffi.dll` under `runtime`.
-
-Apply `ptts-voice-import.patch` after the performance patch to add the shared
-bounded voice validator and import selection exports. This native patch is
-MIT OR Apache-2.0. The Windows installer registers one read-only imported
-voice enumerator in each registry view; individual imports do not write
-machine-wide registrations.
-
-Apply `ptts-english-sterling.patch` after the voice-import patch and run the
-English preprocessing tests. It corrects UK currency in the shared runtime.
-
-Apply `ptts-vulkan-adapters.patch` after the existing Vulkan and runtime
-patches, then apply `ptts-temperature.patch`. Build the shared runtime with
-`vulkan-adapters` enabled. It lists and selects adapters, retries compatible
-mapped memory types after an allocation failure, and exposes the sampling
-temperature backported from [upstream PR 314](https://github.com/gradium-ai/xn-ptts/pull/314)
-by David Blum. Neither the model nor the default temperature changes.
+Phonon SAPI 2.0.1 uses the same Windows x64 Phonon C runtime as
+[Phonon NVDA 2.0.0](https://github.com/OnjLouis/phononNVDA/tree/v2.0.0/native).
+Use the pinned upstream revision and Windows patch listed for that tag.
+Distribute the matching `ptts_ffi.dll`, `libunwind.dll`, and dependency
+notices under the documented package locations. Do not use the older
+SAPI runtime for optional language packs: it rejects their language codes.
+The Windows installer registers one read-only imported voice enumerator in
+each registry view; individual imports do not write machine-wide registrations.
 
 CMake retrieves exactly two Sonic source files from revision
 `b93885dcb70aae50c6f76b0fe4e0868f029a077e` and verifies their SHA-256 hashes.
@@ -77,4 +56,7 @@ registry views; update that inventory when assets or voices change.
 The early safety check refuses an in-use installation rather than shutting down
 speech applications. Windows Installer owns transactional replacement, rollback
 and removal. Successful updates delete only their exact, validated temporary
-download; user-downloaded installers and saved preferences are not removed.
+download after Windows Installer has registered the versioned repair source.
+The repair source contains only the original MSI and is removed when its product
+version is uninstalled. User-downloaded installers and saved preferences are
+not removed.

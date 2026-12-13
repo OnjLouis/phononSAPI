@@ -38,9 +38,24 @@ int wmain(int argc, wchar_t** argv) {
                 std::unique_ptr<ISpDataKey, ImportComRelease<ISpDataKey>> attributes(rawAttributes);
                 assert(SUCCEEDED(attributes->GetStringValue(L"Language", &language)) && std::wstring_view(language) == L"413");
                 CoTaskMemFree(language);
+                LPWSTR name = nullptr, description = nullptr, id = nullptr;
+                assert(SUCCEEDED(attributes->GetStringValue(L"Name", &name)));
+                assert(std::wstring_view(name) == L"Ingrid - Phonon (Dutch)");
+                assert(SUCCEEDED(token->GetStringValue(nullptr, &description)) && std::wstring_view(description) == name);
+                assert(SUCCEEDED(token->GetId(&id)));
+                assert(std::wstring_view(id) == std::wstring(SPCAT_VOICES) + ImportEnumeratorPath + L"pack-nl-Ingrid");
+                CoTaskMemFree(name);
+                CoTaskMemFree(description);
+                CoTaskMemFree(id);
                 found = true;
             }
-            if (std::wstring_view(voice) == L"imported-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") imported = true;
+            if (std::wstring_view(voice) == L"imported-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") {
+                LPWSTR description = nullptr;
+                assert(SUCCEEDED(token->GetStringValue(nullptr, &description)));
+                assert(std::wstring_view(description) == L"Imported fixture");
+                CoTaskMemFree(description);
+                imported = true;
+            }
             CoTaskMemFree(voice);
         }
         assert(found == expectDutch && imported == expectImported);

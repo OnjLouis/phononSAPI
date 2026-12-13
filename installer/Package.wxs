@@ -4,8 +4,14 @@
   <Package Name="$(var.ProductName)" Manufacturer="Andre Louis" Version="$(var.Version)"
            ProductCode="$(var.ProductCode)" UpgradeCode="$(var.UpgradeCode)" Language="1033"
            Scope="$(var.Scope)" InstallerVersion="500" Compressed="yes">
-    <MajorUpgrade DowngradeErrorMessage="A newer version of Phonon SAPI is already installed."
-                  Schedule="afterInstallExecute" />
+    <?if $(var.Version) = "2.0.1" ?>
+      <!-- The first public 2.0.1 can also replace the unpublished test package. -->
+      <MajorUpgrade DowngradeErrorMessage="A newer version of Phonon SAPI is already installed."
+                    Schedule="afterInstallExecute" AllowSameVersionUpgrades="yes" />
+    <?else?>
+      <MajorUpgrade DowngradeErrorMessage="A newer version of Phonon SAPI is already installed."
+                    Schedule="afterInstallExecute" />
+    <?endif?>
     <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
     <Property Id="ARPCONTACT" Value="https://onj.me/contact" />
     <Property Id="ARPURLINFOABOUT" Value="https://github.com/OnjLouis/phononSAPI" />
@@ -21,6 +27,26 @@
     <StandardDirectory Id="ProgramFiles64Folder">
       <Directory Id="INSTALLFOLDER" Name="PhononSAPI" />
     </StandardDirectory>
+    <StandardDirectory Id="CommonFiles64Folder">
+        <Directory Id="MaintenanceRoot" Name="PhononSAPIInstaller">
+          <Directory Id="MaintenanceSource" Name="$(var.Version)-$(var.ProductCode)">
+            <Component Id="MaintenancePackage" Guid="*" Bitness="always64">
+              <CreateFolder />
+              <CopyFile Id="CacheMaintenancePackage" SourceProperty="MaintenanceInput"
+                        DestinationDirectory="MaintenanceSource" />
+              <RemoveFile Id="RemoveMaintenancePackage" Name="*.msi" On="uninstall" />
+              <RemoveFolder Id="RemoveMaintenanceSource" On="uninstall" />
+              <RemoveFolder Id="RemoveMaintenanceRoot" Directory="MaintenanceRoot" On="uninstall" />
+              <RegistryValue Root="$(var.RegistryRoot)" Key="Software\Onj\PhononSAPI\Installer\Maintenance"
+                             Name="$(var.ProductCode)" Type="string" Value="[MaintenanceSource]" KeyPath="yes" />
+            </Component>
+          </Directory>
+        </Directory>
+    </StandardDirectory>
+    <SetProperty Id="MaintenanceInput" Value="[OriginalDatabase]" Before="MoveFiles"
+                 Sequence="execute" Condition="NOT Installed" />
+    <SetProperty Id="SOURCELIST" Value="[MaintenanceSource]" Before="PublishProduct"
+                 Sequence="execute" Condition="NOT Installed" />
     <StandardDirectory Id="ProgramMenuFolder">
       <Directory Id="PhononMenu" Name="$(var.ProductName)" />
     </StandardDirectory>
@@ -31,6 +57,7 @@
                   Execute="immediate" Return="ignore" />
     <InstallExecuteSequence>
       <Custom Action="CheckPhononUsage" Before="InstallValidate" />
+      <MoveFiles Condition="NOT Installed" />
       <Custom Action="CleanDownloadedInstaller" After="InstallFinalize" Condition="NOT REMOVE~=&quot;ALL&quot;" />
     </InstallExecuteSequence>
     <?if $(var.TestMode) = 1 ?>
@@ -53,6 +80,7 @@
     <Feature Id="Phonon" Title="Phonon SAPI" Level="1" AllowAbsent="no">
       <ComponentGroupRef Id="Payload" />
       <ComponentGroupRef Id="VoiceRegistration" />
+      <ComponentRef Id="MaintenancePackage" />
     </Feature>
     <Feature Id="DesktopShortcut" Title="Desktop shortcut"
              Description="Add a shortcut to Phonon SAPI settings on the desktop." Level="2">
