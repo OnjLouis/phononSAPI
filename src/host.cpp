@@ -229,7 +229,11 @@ static int preview() {
     if (!readExact(input, text.data(), count) || text.find('\0') != std::string::npos) return 2;
     Native native;
     native.load();
-    native.open(false);
+    if (const auto* pack = publishedPack(lang)) {
+        const auto path = installedPackPath(localAppData(), *pack);
+        if (path.empty()) return 3;
+        native.open(false, path, lang);
+    } else native.open(false);
     if (!native.importVoice(native.engine, bytes.data(), bytes.size()) ||
         !native.language(native.engine, lang) || !native.temperature(native.engine, voiceTemperature())) return 3;
     struct Audio { HANDLE output; size_t frames = 0; } audio{output};

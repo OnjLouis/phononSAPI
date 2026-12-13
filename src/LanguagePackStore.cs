@@ -59,6 +59,7 @@ namespace PhononSapi {
         }
         bool RootAvailable() {return Ordinary(Path.GetDirectoryName(root),true) && Ordinary(root,true);}
         string Target(LanguagePack item) {return Path.Combine(root,item.Folder);}
+        internal string InstalledPath(LanguagePack item) {return Installed(item)?Target(item):null;}
         string Retired(LanguagePack item) {return Path.Combine(root,".removing-"+item.Folder);}
         public bool RemovalPending(LanguagePack item) {
             try {return RootAvailable() && Ordinary(Retired(item),true);}

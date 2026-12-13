@@ -22,6 +22,7 @@ int wmain(int argc, wchar_t** argv) {
         ULONG size = 0;
         assert(SUCCEEDED(list->GetCount(&size)) && size == count);
         bool found = false, imported = false;
+        bool importedDutch = false;
         for (ULONG index = 0; index < size; ++index) {
             ISpObjectToken* entry = nullptr;
             assert(SUCCEEDED(list->Item(index, &entry)));
@@ -56,9 +57,14 @@ int wmain(int argc, wchar_t** argv) {
                 CoTaskMemFree(description);
                 imported = true;
             }
+            if (std::wstring_view(voice) == L"imported-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") {
+                assert(SUCCEEDED(token->GetStringValue(L"PhononLanguage", &locale)) && std::wstring_view(locale) == L"nl");
+                CoTaskMemFree(locale);
+                importedDutch = true;
+            }
             CoTaskMemFree(voice);
         }
-        assert(found == expectDutch && imported == expectImported);
+        assert(found == expectDutch && imported == expectImported && importedDutch == expectDutch);
     };
     const auto* pack = publishedPack("nl");
     const auto folder = root / L"Phonon" / L"language-packs" / (L"nl-" + std::wstring(pack->sha256));
@@ -67,6 +73,8 @@ int wmain(int argc, wchar_t** argv) {
     std::filesystem::create_directories(imports);
     std::ofstream(imports / L"imported-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.safetensors") << 'x';
     std::ofstream(imports / L"imported-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.voice", std::ios::binary) << "PhononImport/1\nImported fixture\nen-GB";
+    std::ofstream(imports / L"imported-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.safetensors") << 'x';
+    std::ofstream(imports / L"imported-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.voice", std::ios::binary) << "PhononImport/1\nDutch fixture\nnl-NL";
     countTokens(1, false, true);
     std::filesystem::create_directories(folder / L"voices");
     for (const auto* file : {L"config.json", L"tokenizer.json", L"model.safetensors", L"default-voice.safetensors"}) {
@@ -76,11 +84,15 @@ int wmain(int argc, wchar_t** argv) {
         std::ofstream(folder / L"voices" / (std::wstring(name) + L".safetensors")) << 'x';
     }
     std::ofstream(folder / L".pack-sha256") << utf8(std::wstring(pack->sha256));
-    countTokens(7, true, true);
+    countTokens(8, true, true);
     std::ofstream(folder / L".pack-sha256", std::ios::app) << 'x';
     countTokens(1, false, true);
     std::filesystem::rename(folder, folder.parent_path() / L"removed");
     countTokens(1, false, true);
+    assert(std::filesystem::exists(imports / L"imported-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.safetensors"));
+    std::filesystem::rename(folder.parent_path() / L"removed", folder);
+    std::ofstream(folder / L".pack-sha256") << utf8(std::wstring(pack->sha256));
+    countTokens(8, true, true);
     assert(objects == 0);
     CoUninitialize();
 }

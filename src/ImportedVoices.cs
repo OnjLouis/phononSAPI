@@ -18,10 +18,28 @@ namespace PhononSapi {
         const string Format="PhononImport/1";
         static readonly UTF8Encoding Utf8=new UTF8Encoding(false,true);
         static readonly Regex Id=new Regex(@"\Aimported-[0-9a-f]{32}\z",RegexOptions.CultureInvariant);
-        internal static readonly string[] Locales={"en-GB","en-US","fr-FR","de-DE","es-ES","es-MX","pt-BR"};
+        static readonly string[] StockLocales={"en-GB","en-US","fr-FR","de-DE","es-ES","es-MX","pt-BR"};
+        internal static readonly string[] Locales=StockLocales.Concat(LanguagePack.All.Select(pack=>pack.Locale)).ToArray();
         readonly string folder, install;
+        readonly LanguagePackStore packs;
 
-        internal ImportedVoices(string data,string install) {folder=Path.Combine(data,"ImportedVoices");this.install=install;}
+        internal ImportedVoices(string data,string install,LanguagePackStore packs=null) {
+            folder=Path.Combine(data,"ImportedVoices");this.install=install;this.packs=packs??LanguagePackStore.ForCurrentUser();
+        }
+        internal IEnumerable<string> AvailableLocales() {
+            return StockLocales.Concat(LanguagePack.All.Where(packs.Installed).Select(pack=>pack.Locale));
+        }
+        internal static string EngineLanguage(string locale) {
+            var pack=LanguagePack.All.FirstOrDefault(item=>item.Locale==locale);
+            return pack==null?locale.Substring(0,2):pack.Code;
+        }
+        string ModelFor(string locale) {
+            var pack=LanguagePack.All.FirstOrDefault(item=>item.Locale==locale);
+            if(pack==null)return Path.Combine(install,"model");
+            var path=packs.InstalledPath(pack);
+            if(path==null)throw new InvalidDataException("Install the language pack before assigning this voice.");
+            return path;
+        }
         internal static bool IsId(string id) {return id!=null && Id.IsMatch(id);}
         static bool IsPlain(FileAttributes attributes) {return (attributes&FileAttributes.ReparsePoint)==0;}
         string PathFor(string id,string extension) {return Path.Combine(folder,id+extension);}
@@ -55,7 +73,7 @@ namespace PhononSapi {
                     if(!tensor.Exists || !IsPlain(tensor.Attributes) || tensor.Length<=0 || tensor.Length>MaxBytes)continue;
                     var fields=Utf8.GetString(Read(file,MaxMetadata)).Split('\n');
                     if(fields.Length==3 && fields[0]==Format && ValidName(fields[1]) && Locales.Contains(fields[2]))
-                        result.Add(new Voice {id=id,name=fields[1],locale=fields[2],language=fields[2].Substring(0,2)});
+                        result.Add(new Voice {id=id,name=fields[1],locale=fields[2],language=EngineLanguage(fields[2])});
                 } catch(IOException){} catch(UnauthorizedAccessException){} catch(DecoderFallbackException){}
             }
             return result.OrderBy(v=>v.name,StringComparer.CurrentCultureIgnoreCase).ThenBy(v=>v.id,StringComparer.Ordinal).ToArray();
@@ -74,7 +92,7 @@ namespace PhononSapi {
             Directory.CreateDirectory(folder);
             if(!IsPlain(File.GetAttributes(folder)))throw new IOException("The imported voices folder is redirected.");
             if(List().Count()>=MaxVoices)throw new InvalidOperationException("Phonon can store up to 64 imported voices.");
-            Validate(bytes);
+            Validate(bytes,ModelFor(locale));
             byte[] metadata=Utf8.GetBytes(Format+"\n"+name+"\n"+locale);
             var id="imported-"+Guid.NewGuid().ToString("N");
             string tensor=PathFor(id,".safetensors"), record=PathFor(id,".voice");
@@ -86,8 +104,10 @@ namespace PhononSapi {
         internal void ChangeLanguage(string id,string locale) {
             var voice=List().FirstOrDefault(item=>item.id==id);
             if(voice==null || !Locales.Contains(locale))throw new InvalidDataException("Choose a supported spoken language.");
-            if(voice.locale!=locale)
+            if(voice.locale!=locale) {
+                Validate(ReadVoice(voice),ModelFor(locale));
                 Commit(PathFor(id,".voice"),Utf8.GetBytes(Format+"\n"+voice.name+"\n"+locale),true);
+            }
         }
         static void Commit(string path,byte[] bytes,bool replace=false) {
             string temporary=path+"."+Guid.NewGuid().ToString("N")+".tmp";
@@ -112,7 +132,7 @@ namespace PhononSapi {
         [DllImport("kernel32.dll",CharSet=CharSet.Ansi,ExactSpelling=true)]
         static extern IntPtr GetProcAddress(IntPtr module,string name);
         [DllImport("kernel32.dll")] static extern bool FreeLibrary(IntPtr module);
-        void Validate(byte[] bytes) {
+        void Validate(byte[] bytes,string model) {
             const uint SearchDllDirectory=0x100, SearchSystem32=0x800;
             var dll=LoadLibraryEx(Path.Combine(install,"runtime","ptts_ffi.dll"),IntPtr.Zero,SearchDllDirectory|SearchSystem32);
             if(dll==IntPtr.Zero)throw new InvalidOperationException("The Phonon voice validator could not start.");
@@ -120,7 +140,7 @@ namespace PhononSapi {
                 var address=GetProcAddress(dll,"ptts_validate_imported_voice");
                 if(address==IntPtr.Zero)throw new InvalidOperationException("The Phonon voice validator is missing.");
                 var validate=(Validator)Marshal.GetDelegateForFunctionPointer(address,typeof(Validator));
-                if(!validate(Utf8.GetBytes(Path.Combine(install,"model")+"\0"),bytes,new UIntPtr((uint)bytes.Length)))
+                if(!validate(Utf8.GetBytes(model+"\0"),bytes,new UIntPtr((uint)bytes.Length)))
                     throw new InvalidDataException("This file is not compatible with the installed Phonon model.");
             } finally {FreeLibrary(dll);}
         }
@@ -140,6 +160,7 @@ namespace PhononSapi {
             return id!=null && edited.TryGetValue(id,out locale)?locale:null;
         }
         readonly Dictionary<string,string> edited=new Dictionary<string,string>(StringComparer.Ordinal);
+        HashSet<string> availableLocales=new HashSet<string>();
 
         internal ManageImportedVoicesDialog(ImportedVoices store,string selected) {
             this.store=store;
@@ -150,6 +171,12 @@ namespace PhononSapi {
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
             Controls.Add(layout);
             MainForm.Add(layout,"&Imported voices:",voices);
+            voices.FormattingEnabled=true;
+            voices.Format+=(sender,args)=>{
+                var voice=args.ListItem as Voice;
+                if(voice!=null && !availableLocales.Contains(voice.locale))
+                    args.Value=voice+"; language pack not installed";
+            };
             var done=new Button {Text="&Done",DialogResult=DialogResult.OK,AutoSize=true,TabIndex=3};
             var actions=new FlowLayoutPanel {AutoSize=true,Dock=DockStyle.Fill};
             actions.Controls.AddRange(new Control[]{add,edit,remove,done});MainForm.Add(layout,"",actions);
@@ -163,7 +190,7 @@ namespace PhononSapi {
         void FocusListOrAdd() {if(voices.Items.Count==0)add.Focus();else voices.Focus();}
         void RefreshList(string preferred,int fallbackIndex) {
             Voice[] entries;
-            try {entries=store.List().ToArray();}
+            try {entries=store.List().ToArray();availableLocales=new HashSet<string>(store.AvailableLocales());}
             catch(IOException error){ShowError(error);return;}
             catch(UnauthorizedAccessException error){ShowError(error);return;}
             voices.BeginUpdate();
@@ -180,7 +207,7 @@ namespace PhononSapi {
                 if(picker.ShowDialog(this)!=DialogResult.OK)return;
                 try {
                     var bytes=ImportedVoices.ReadSource(picker.FileName);
-                    using(var details=new ImportVoiceDialog(store.Host,bytes,Path.GetFileNameWithoutExtension(picker.FileName),null)) {
+                    using(var details=new ImportVoiceDialog(store.Host,bytes,Path.GetFileNameWithoutExtension(picker.FileName),null,store.AvailableLocales())) {
                         if(details.ShowDialog(this)!=DialogResult.OK)return;
                         LastAdded=store.Add(bytes,details.VoiceName,details.Locale);
                         LastAddedLocale=details.Locale;Changed=true;
@@ -193,7 +220,7 @@ namespace PhononSapi {
             var voice=voices.SelectedItem as Voice;
             if(voice==null)return;
             try {
-                using(var details=new ImportVoiceDialog(store.Host,store.ReadVoice(voice),voice.name,voice.locale)) {
+                using(var details=new ImportVoiceDialog(store.Host,store.ReadVoice(voice),voice.name,voice.locale,store.AvailableLocales())) {
                     if(details.ShowDialog(this)!=DialogResult.OK)return;
                     store.ChangeLanguage(voice.id,details.Locale);
                     edited[voice.id]=details.Locale;
@@ -227,7 +254,7 @@ namespace PhononSapi {
         MemoryStream audio;
         internal string VoiceName {get {return name.Text;}}
         internal string Locale {get {var choice=language.SelectedItem as LanguageChoice;return choice==null?null:choice.Locale;}}
-        internal ImportVoiceDialog(string host,byte[] bytes,string voiceName,string locale) {
+        internal ImportVoiceDialog(string host,byte[] bytes,string voiceName,string locale,IEnumerable<string> locales=null) {
             Text=locale==null?"Import Phonon Voice":"Change Language: "+voiceName;StartPosition=FormStartPosition.CenterParent;
             FormBorderStyle=FormBorderStyle.FixedDialog;MaximizeBox=false;MinimizeBox=false;
             ClientSize=new Size(510,180);
@@ -237,7 +264,8 @@ namespace PhononSapi {
             if(locale==null)MainForm.Add(layout,"&Voice name:",name);
             MainForm.Add(layout,"Spoken &language:",language);
             language.Items.Add("Choose a language");
-            foreach(var item in ImportedVoices.Locales)language.Items.Add(new LanguageChoice{Locale=item});
+            foreach(var item in (locales??ImportedVoices.Locales).OrderBy(item=>new LanguageChoice{Locale=item}.ToString()))
+                language.Items.Add(new LanguageChoice{Locale=item});
             language.SelectedItem=language.Items.OfType<LanguageChoice>().FirstOrDefault(item=>item.Locale==locale);
             if(language.SelectedIndex<0)language.SelectedIndex=0;
             name.Text=voiceName.Substring(0,Math.Min(name.MaxLength,voiceName.Length));
@@ -285,7 +313,7 @@ namespace PhononSapi {
 
         static byte[] Render(Process process,byte[] voice,string locale,byte[] text) {
             using(var input=new BinaryWriter(process.StandardInput.BaseStream)) {
-                input.Write(voice.Length);input.Write(Encoding.ASCII.GetBytes(locale.Substring(0,2)));
+                input.Write(voice.Length);input.Write(Encoding.ASCII.GetBytes(ImportedVoices.EngineLanguage(locale)));
                 input.Write(voice);input.Write(text.Length);input.Write(text);
             }
             using(var wave=new MemoryStream())

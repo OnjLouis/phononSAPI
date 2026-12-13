@@ -54,7 +54,7 @@ namespace PhononSapi {
         public bool PlayOnVoiceChange;
     }
     public static class App {
-        public const string Version = "2.0.1";
+        public const string Version = "2.0.2";
         internal const string UpgradeCode = "{7688E43D-5355-50FC-AFF3-541E76F34049}";
         internal const string SoftwareUrl = "https://onj.me/software";
         internal const string DonationUrl = "https://onj.me/donate";
@@ -703,7 +703,8 @@ namespace PhononSapi {
             var updated=LanguagePack.All.Where(packStore.Installed).ToArray();
             if(updated.SequenceEqual(installedPacks))return;
             var voice=voices.SelectedItem as Voice;
-            bool lost=voice!=null && voice.id.StartsWith("pack-",StringComparison.Ordinal) && !updated.Any(pack=>pack.Locale==voice.locale);
+            bool lost=voice!=null && installedPacks.Any(pack=>pack.Locale==voice.locale) &&
+                !updated.Any(pack=>pack.Locale==voice.locale);
             if(lost)ReleaseSpeech();
             installedPacks=updated;RefreshLanguageChoices();
             var fallback=lost?catalogue.FirstOrDefault(v=>v.name=="Freya"):null;
@@ -713,14 +714,19 @@ namespace PhononSapi {
             var selected=voices.SelectedItem as Voice;
             string name=preferred??(selected==null?preferences.Voice:selected.id);
             var available=new List<Voice>(catalogue);
-            try {available.AddRange(imports.List());}
+            try {
+                var imported=imports.List().ToArray();
+                importedCount=imported.Length;
+                var allowed=new HashSet<string>(imports.AvailableLocales());
+                available.AddRange(imported.Where(voice=>allowed.Contains(voice.locale)));
+            }
             catch(IOException error){App.Log(error.Message);}
             catch(UnauthorizedAccessException error){App.Log(error.Message);}
-            importedCount=available.Count-catalogue.Count;
             available.AddRange(installedPacks.SelectMany(pack=>pack.Voices.OrderBy(voice=>voice).Select(voice=>new Voice {
                 id="pack-"+pack.Code+"-"+voice,name=voice,locale=pack.Locale,language=pack.Code
             })));
-            if(name!=null && name.StartsWith("pack-",StringComparison.Ordinal) && !available.Any(v=>v.id==name)) {
+            if(name!=null && (name.StartsWith("pack-",StringComparison.Ordinal) || ImportedVoices.IsId(name)) &&
+               !available.Any(v=>v.id==name)) {
                 var fallback=available.FirstOrDefault(v=>v.name=="Freya");
                 if(fallback!=null)name=fallback.id;
             }

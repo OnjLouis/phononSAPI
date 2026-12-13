@@ -69,14 +69,23 @@ inline std::shared_ptr<ImportMetadata> readImportMetadata(const std::wstring& fo
     const auto language = text.substr(separator + 1);
     const auto locale = std::find_if(std::begin(ImportLocales), std::end(ImportLocales),
                                      [&](const auto& entry) { return entry.code == language; });
-    if (locale == std::end(ImportLocales)) return {};
+    ImportLocale selected{};
+    if (locale != std::end(ImportLocales)) selected = *locale;
+    else {
+        const auto optional = std::find_if(std::begin(PublishedPackVoices), std::end(PublishedPackVoices),
+                                           [&](const auto& entry) { return entry.locale == language; });
+        if (optional == std::end(PublishedPackVoices)) return {};
+        const auto* pack = publishedPack(optional->language);
+        if (!pack || installedPackPath(localAppData(), *pack).empty()) return {};
+        selected = {optional->locale, optional->native, optional->lcid};
+    }
     const int count = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.data(), static_cast<int>(separator), nullptr, 0);
     if (count <= 0 || count > 80) return {};
     std::wstring name(count, L'\0');
     if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.data(), static_cast<int>(separator), name.data(), count) ||
         std::any_of(name.begin(), name.end(), [](wchar_t ch) { return ch < L' ' || (ch >= 0x7f && ch <= 0x9f); }) ||
         name.find_first_not_of(L' ') == name.npos) return {};
-    return std::make_shared<ImportMetadata>(ImportMetadata{id, std::move(name), *locale, {}});
+    return std::make_shared<ImportMetadata>(ImportMetadata{id, std::move(name), selected, {}});
 }
 
 inline HRESULT copyImportString(std::wstring_view value, wchar_t** out) {

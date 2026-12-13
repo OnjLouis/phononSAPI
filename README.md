@@ -7,6 +7,12 @@ server or first-use download required.
 
 ## Changelog
 
+### 2.0.2
+
+- Import or preview a voice with an installed language pack. Removing the pack
+  retains the import and its language assignment. Reinstall the pack or assign
+  another language in Manage Imported Voices.
+
 ### 2.0.1
 
 - Downloaded voices use their own language models in SAPI instead of
