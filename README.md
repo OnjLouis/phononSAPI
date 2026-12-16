@@ -1,11 +1,21 @@
 # Phonon SAPI
 
 Offline Phonon voices for Windows applications that use Microsoft SAPI 5.
-Includes 102 voices in English, French, German, Spanish and Portuguese, including
+Includes 107 voices in English, French, German, Spanish and Portuguese, including
 English character voices. The model and voices are included, with no speech
 server or first-use download required.
 
 ## Changelog
+
+### 2.0.4
+
+- Improved pronunciation of letters and digits in SAPI spelling requests.
+- English speech reads standalone Ctrl as Control.
+
+### 2.0.3
+
+- Five new built-in English voices: Reuben and Tilly (UK), and Sterling,
+  Marlowe and Brooklyn (US). No model download is needed.
 
 ### 2.0.2
 

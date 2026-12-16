@@ -14,6 +14,7 @@
 #include "SapiImportEnumerator.h"
 #include "graphics.h"
 #include "SapiTrace.h"
+#include "Spelling.h"
 
 using namespace phonon;
 static const CLSID EngineId = {0x5261ca16,0x3c40,0x4ad8,{0x8e,0xc6,0x4d,0x46,0x50,0x48,0x53,0x41}};
@@ -158,6 +159,7 @@ class Engine final : public ISpTTSEngine, public ISpObjectWithToken {
     std::unique_ptr<Child> child;
     std::mutex mutex;
     std::wstring voice = L"Maeve", language = L"en";
+    bool americanEnglish = false;
     HRESULT write(ISpTTSEngineSite* site, const void* data, ULONG bytes, ULONGLONG& offset) {
         USHORT volume = 100; site->GetVolume(&volume);
         std::vector<short> scaled(bytes / sizeof(short));
@@ -252,6 +254,15 @@ public:
         hr = value->GetStringValue(L"PhononLanguage",&code);
         if (FAILED(hr)) { CoTaskMemFree(name); return hr; }
         voice = name; language = code; CoTaskMemFree(name); CoTaskMemFree(code);
+        ISpDataKey* attributes = nullptr;
+        if (language == L"en" && SUCCEEDED(value->OpenKey(L"Attributes", &attributes))) {
+            wchar_t* voiceLcid = nullptr;
+            if (SUCCEEDED(attributes->GetStringValue(L"Language", &voiceLcid))) {
+                americanEnglish = std::wstring_view(voiceLcid) == L"409";
+                CoTaskMemFree(voiceLcid);
+            }
+            attributes->Release();
+        }
         token = value; token->AddRef(); return S_OK;
     }
     HRESULT STDMETHODCALLTYPE GetObjectToken(ISpObjectToken** out) override {
@@ -304,7 +315,8 @@ public:
                 if (fragment->State.eAction == SPVA_SpellOut) {
                     for (size_t position = 0; position < text.size();) {
                         size_t length = text[position] >= 0xd800 && text[position] <= 0xdbff && position + 1 < text.size() ? 2 : 1;
-                        HRESULT hr = request(text.substr(position,length),fragment->State,site,offset);
+                        HRESULT hr = request(spellingPrompt(std::wstring_view(text).substr(position,length),language,americanEnglish),
+                                             fragment->State,site,offset);
                         if (hr != S_OK) return FAILED(hr) ? hr : S_OK;
                         position += length;
                     }
@@ -319,7 +331,7 @@ public:
                     }
                     const bool compactTail=smoothSayAll && start==0 && end==text.size() &&
                         followedByBookmarkedWord(fragment,text);
-                    HRESULT hr = request(text.substr(start,end-start),fragment->State,site,offset,compactTail);
+                    HRESULT hr = request(expandControl(text.substr(start,end-start),language),fragment->State,site,offset,compactTail);
                     if (hr != S_OK) return FAILED(hr) ? hr : S_OK;
                     start = end;
                 }

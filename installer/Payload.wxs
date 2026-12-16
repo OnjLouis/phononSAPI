@@ -2,6 +2,21 @@
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
   <Fragment>
     <ComponentGroup Id="Payload">
+      <Component Id="file_60c966a0917794cf" Guid="F02F8155-53A3-5A0D-8B36-364A5E5FB319" Directory="dir_f92130e84a91a810" Bitness="always64">
+        <File Id="file_60c966a0917794cf" Source="$(var.PayloadRoot)\model\voices\Reuben.safetensors" KeyPath="yes" />
+      </Component>
+      <Component Id="file_7956cf71289be50a" Guid="8BD8B0C4-7122-59B4-983C-2BB6C03EF1B2" Directory="dir_f92130e84a91a810" Bitness="always64">
+        <File Id="file_7956cf71289be50a" Source="$(var.PayloadRoot)\model\voices\Tilly.safetensors" KeyPath="yes" />
+      </Component>
+      <Component Id="file_83a4b94f8b1f24c4" Guid="5191D7AD-87E5-599F-BFE4-A0AC01D635B1" Directory="dir_f92130e84a91a810" Bitness="always64">
+        <File Id="file_83a4b94f8b1f24c4" Source="$(var.PayloadRoot)\model\voices\Sterling.safetensors" KeyPath="yes" />
+      </Component>
+      <Component Id="file_62898486761f829c" Guid="673AA7F0-9070-5308-BD89-B3FD61A5ECA6" Directory="dir_f92130e84a91a810" Bitness="always64">
+        <File Id="file_62898486761f829c" Source="$(var.PayloadRoot)\model\voices\Marlowe.safetensors" KeyPath="yes" />
+      </Component>
+      <Component Id="file_7ebe64d1896294aa" Guid="29D19E18-B90D-54A9-BCE9-C1EA4C3B316B" Directory="dir_f92130e84a91a810" Bitness="always64">
+        <File Id="file_7ebe64d1896294aa" Source="$(var.PayloadRoot)\model\voices\Brooklyn.safetensors" KeyPath="yes" />
+      </Component>
       <Component Id="file_9f7165fa6b5270f0" Guid="53B9223C-165A-546B-8805-EA36177D47C3" Directory="INSTALLFOLDER" Bitness="always64">
         <File Id="file_9f7165fa6b5270f0" Source="$(var.PayloadRoot)\CATALOGUE-LICENSE.txt" KeyPath="yes" />
         <RemoveFolder Id="remove_INSTALLFOLDER" Directory="INSTALLFOLDER" On="uninstall" />
@@ -399,6 +414,156 @@
       <Directory Id="dir_d92c6a81b2ff5009" Name="runtime" />
     </DirectoryRef>
     <ComponentGroup Id="VoiceRegistration">
+      <Component Id="voice_64_0d844505345f1d4a" Guid="B1DD97BA-85E5-55AA-9772-69E934DAE0FF" Directory="TARGETDIR" Bitness="always64">
+        <RegistryKey Root="HKLM" Key="SOFTWARE\Microsoft\Speech\Voices\Tokens\PhononSAPI_00_reuben_0d844505345f1d4a" ForceDeleteOnUninstall="yes">
+          <RegistryValue Type="string" Value="Reuben - Phonon (English UK)" />
+          <RegistryValue Name="CLSID" Type="string" Value="{5261CA16-3C40-4AD8-8EC6-4D4650485341}" KeyPath="yes" />
+          <RegistryValue Name="VoiceName" Type="string" Value="Reuben" />
+          <RegistryValue Name="PhononLanguage" Type="string" Value="en" />
+          <RegistryKey Key="Attributes">
+            <RegistryValue Name="Name" Type="string" Value="Reuben - Phonon (English UK)" />
+            <RegistryValue Name="Language" Type="string" Value="809" />
+            <RegistryValue Name="Vendor" Type="string" Value="Phonon SAPI" />
+            <RegistryValue Name="Age" Type="string" Value="Adult" />
+            <RegistryValue Name="Gender" Type="string" Value="Male" />
+          </RegistryKey>
+        </RegistryKey>
+      </Component>
+      <Component Id="voice_32_0d844505345f1d4a" Guid="3798F7FB-6EE7-5E49-AC8E-C50355BF1128" Directory="TARGETDIR" Bitness="always32">
+        <RegistryKey Root="HKLM" Key="SOFTWARE\Microsoft\Speech\Voices\Tokens\PhononSAPI_00_reuben_0d844505345f1d4a" ForceDeleteOnUninstall="yes">
+          <RegistryValue Type="string" Value="Reuben - Phonon (English UK)" />
+          <RegistryValue Name="CLSID" Type="string" Value="{5261CA16-3C40-4AD8-8EC6-4D4650485341}" KeyPath="yes" />
+          <RegistryValue Name="VoiceName" Type="string" Value="Reuben" />
+          <RegistryValue Name="PhononLanguage" Type="string" Value="en" />
+          <RegistryKey Key="Attributes">
+            <RegistryValue Name="Name" Type="string" Value="Reuben - Phonon (English UK)" />
+            <RegistryValue Name="Language" Type="string" Value="809" />
+            <RegistryValue Name="Vendor" Type="string" Value="Phonon SAPI" />
+            <RegistryValue Name="Age" Type="string" Value="Adult" />
+            <RegistryValue Name="Gender" Type="string" Value="Male" />
+          </RegistryKey>
+        </RegistryKey>
+      </Component>
+      <Component Id="voice_64_dc46f4294cb3f177" Guid="C13328CB-40A1-566C-A888-2C38B1838295" Directory="TARGETDIR" Bitness="always64">
+        <RegistryKey Root="HKLM" Key="SOFTWARE\Microsoft\Speech\Voices\Tokens\PhononSAPI_00_tilly_dc46f4294cb3f177" ForceDeleteOnUninstall="yes">
+          <RegistryValue Type="string" Value="Tilly - Phonon (English UK)" />
+          <RegistryValue Name="CLSID" Type="string" Value="{5261CA16-3C40-4AD8-8EC6-4D4650485341}" KeyPath="yes" />
+          <RegistryValue Name="VoiceName" Type="string" Value="Tilly" />
+          <RegistryValue Name="PhononLanguage" Type="string" Value="en" />
+          <RegistryKey Key="Attributes">
+            <RegistryValue Name="Name" Type="string" Value="Tilly - Phonon (English UK)" />
+            <RegistryValue Name="Language" Type="string" Value="809" />
+            <RegistryValue Name="Vendor" Type="string" Value="Phonon SAPI" />
+            <RegistryValue Name="Age" Type="string" Value="Adult" />
+            <RegistryValue Name="Gender" Type="string" Value="Female" />
+          </RegistryKey>
+        </RegistryKey>
+      </Component>
+      <Component Id="voice_32_dc46f4294cb3f177" Guid="088DE22B-A6FA-54C5-BACE-4CBD9888C2DF" Directory="TARGETDIR" Bitness="always32">
+        <RegistryKey Root="HKLM" Key="SOFTWARE\Microsoft\Speech\Voices\Tokens\PhononSAPI_00_tilly_dc46f4294cb3f177" ForceDeleteOnUninstall="yes">
+          <RegistryValue Type="string" Value="Tilly - Phonon (English UK)" />
+          <RegistryValue Name="CLSID" Type="string" Value="{5261CA16-3C40-4AD8-8EC6-4D4650485341}" KeyPath="yes" />
+          <RegistryValue Name="VoiceName" Type="string" Value="Tilly" />
+          <RegistryValue Name="PhononLanguage" Type="string" Value="en" />
+          <RegistryKey Key="Attributes">
+            <RegistryValue Name="Name" Type="string" Value="Tilly - Phonon (English UK)" />
+            <RegistryValue Name="Language" Type="string" Value="809" />
+            <RegistryValue Name="Vendor" Type="string" Value="Phonon SAPI" />
+            <RegistryValue Name="Age" Type="string" Value="Adult" />
+            <RegistryValue Name="Gender" Type="string" Value="Female" />
+          </RegistryKey>
+        </RegistryKey>
+      </Component>
+      <Component Id="voice_64_9351ba1cc5d01a59" Guid="C8E87977-9E19-52D8-B254-6B65FAC993F6" Directory="TARGETDIR" Bitness="always64">
+        <RegistryKey Root="HKLM" Key="SOFTWARE\Microsoft\Speech\Voices\Tokens\PhononSAPI_01_sterling_9351ba1cc5d01a59" ForceDeleteOnUninstall="yes">
+          <RegistryValue Type="string" Value="Sterling - Phonon (English US)" />
+          <RegistryValue Name="CLSID" Type="string" Value="{5261CA16-3C40-4AD8-8EC6-4D4650485341}" KeyPath="yes" />
+          <RegistryValue Name="VoiceName" Type="string" Value="Sterling" />
+          <RegistryValue Name="PhononLanguage" Type="string" Value="en" />
+          <RegistryKey Key="Attributes">
+            <RegistryValue Name="Name" Type="string" Value="Sterling - Phonon (English US)" />
+            <RegistryValue Name="Language" Type="string" Value="409" />
+            <RegistryValue Name="Vendor" Type="string" Value="Phonon SAPI" />
+            <RegistryValue Name="Age" Type="string" Value="Adult" />
+            <RegistryValue Name="Gender" Type="string" Value="Male" />
+          </RegistryKey>
+        </RegistryKey>
+      </Component>
+      <Component Id="voice_32_9351ba1cc5d01a59" Guid="008604AE-4DFA-57DC-A616-ACD397BCB1F7" Directory="TARGETDIR" Bitness="always32">
+        <RegistryKey Root="HKLM" Key="SOFTWARE\Microsoft\Speech\Voices\Tokens\PhononSAPI_01_sterling_9351ba1cc5d01a59" ForceDeleteOnUninstall="yes">
+          <RegistryValue Type="string" Value="Sterling - Phonon (English US)" />
+          <RegistryValue Name="CLSID" Type="string" Value="{5261CA16-3C40-4AD8-8EC6-4D4650485341}" KeyPath="yes" />
+          <RegistryValue Name="VoiceName" Type="string" Value="Sterling" />
+          <RegistryValue Name="PhononLanguage" Type="string" Value="en" />
+          <RegistryKey Key="Attributes">
+            <RegistryValue Name="Name" Type="string" Value="Sterling - Phonon (English US)" />
+            <RegistryValue Name="Language" Type="string" Value="409" />
+            <RegistryValue Name="Vendor" Type="string" Value="Phonon SAPI" />
+            <RegistryValue Name="Age" Type="string" Value="Adult" />
+            <RegistryValue Name="Gender" Type="string" Value="Male" />
+          </RegistryKey>
+        </RegistryKey>
+      </Component>
+      <Component Id="voice_64_8112b1c151ab0e3c" Guid="A0ADFD06-693D-5D0C-B54C-307DCA1095C4" Directory="TARGETDIR" Bitness="always64">
+        <RegistryKey Root="HKLM" Key="SOFTWARE\Microsoft\Speech\Voices\Tokens\PhononSAPI_01_marlowe_8112b1c151ab0e3c" ForceDeleteOnUninstall="yes">
+          <RegistryValue Type="string" Value="Marlowe - Phonon (English US)" />
+          <RegistryValue Name="CLSID" Type="string" Value="{5261CA16-3C40-4AD8-8EC6-4D4650485341}" KeyPath="yes" />
+          <RegistryValue Name="VoiceName" Type="string" Value="Marlowe" />
+          <RegistryValue Name="PhononLanguage" Type="string" Value="en" />
+          <RegistryKey Key="Attributes">
+            <RegistryValue Name="Name" Type="string" Value="Marlowe - Phonon (English US)" />
+            <RegistryValue Name="Language" Type="string" Value="409" />
+            <RegistryValue Name="Vendor" Type="string" Value="Phonon SAPI" />
+            <RegistryValue Name="Age" Type="string" Value="Adult" />
+            <RegistryValue Name="Gender" Type="string" Value="Female" />
+          </RegistryKey>
+        </RegistryKey>
+      </Component>
+      <Component Id="voice_32_8112b1c151ab0e3c" Guid="9C2808DC-2428-5108-8532-FAB94231CB24" Directory="TARGETDIR" Bitness="always32">
+        <RegistryKey Root="HKLM" Key="SOFTWARE\Microsoft\Speech\Voices\Tokens\PhononSAPI_01_marlowe_8112b1c151ab0e3c" ForceDeleteOnUninstall="yes">
+          <RegistryValue Type="string" Value="Marlowe - Phonon (English US)" />
+          <RegistryValue Name="CLSID" Type="string" Value="{5261CA16-3C40-4AD8-8EC6-4D4650485341}" KeyPath="yes" />
+          <RegistryValue Name="VoiceName" Type="string" Value="Marlowe" />
+          <RegistryValue Name="PhononLanguage" Type="string" Value="en" />
+          <RegistryKey Key="Attributes">
+            <RegistryValue Name="Name" Type="string" Value="Marlowe - Phonon (English US)" />
+            <RegistryValue Name="Language" Type="string" Value="409" />
+            <RegistryValue Name="Vendor" Type="string" Value="Phonon SAPI" />
+            <RegistryValue Name="Age" Type="string" Value="Adult" />
+            <RegistryValue Name="Gender" Type="string" Value="Female" />
+          </RegistryKey>
+        </RegistryKey>
+      </Component>
+      <Component Id="voice_64_a1ff4142da5b7577" Guid="AEF6A227-5CA2-56BB-A46A-E5F54D32BFE0" Directory="TARGETDIR" Bitness="always64">
+        <RegistryKey Root="HKLM" Key="SOFTWARE\Microsoft\Speech\Voices\Tokens\PhononSAPI_01_brooklyn_a1ff4142da5b7577" ForceDeleteOnUninstall="yes">
+          <RegistryValue Type="string" Value="Brooklyn - Phonon (English US)" />
+          <RegistryValue Name="CLSID" Type="string" Value="{5261CA16-3C40-4AD8-8EC6-4D4650485341}" KeyPath="yes" />
+          <RegistryValue Name="VoiceName" Type="string" Value="Brooklyn" />
+          <RegistryValue Name="PhononLanguage" Type="string" Value="en" />
+          <RegistryKey Key="Attributes">
+            <RegistryValue Name="Name" Type="string" Value="Brooklyn - Phonon (English US)" />
+            <RegistryValue Name="Language" Type="string" Value="409" />
+            <RegistryValue Name="Vendor" Type="string" Value="Phonon SAPI" />
+            <RegistryValue Name="Age" Type="string" Value="Adult" />
+            <RegistryValue Name="Gender" Type="string" Value="Female" />
+          </RegistryKey>
+        </RegistryKey>
+      </Component>
+      <Component Id="voice_32_a1ff4142da5b7577" Guid="FA0C8D95-AC2A-58CD-B7DA-47DA006F8A3E" Directory="TARGETDIR" Bitness="always32">
+        <RegistryKey Root="HKLM" Key="SOFTWARE\Microsoft\Speech\Voices\Tokens\PhononSAPI_01_brooklyn_a1ff4142da5b7577" ForceDeleteOnUninstall="yes">
+          <RegistryValue Type="string" Value="Brooklyn - Phonon (English US)" />
+          <RegistryValue Name="CLSID" Type="string" Value="{5261CA16-3C40-4AD8-8EC6-4D4650485341}" KeyPath="yes" />
+          <RegistryValue Name="VoiceName" Type="string" Value="Brooklyn" />
+          <RegistryValue Name="PhononLanguage" Type="string" Value="en" />
+          <RegistryKey Key="Attributes">
+            <RegistryValue Name="Name" Type="string" Value="Brooklyn - Phonon (English US)" />
+            <RegistryValue Name="Language" Type="string" Value="409" />
+            <RegistryValue Name="Vendor" Type="string" Value="Phonon SAPI" />
+            <RegistryValue Name="Age" Type="string" Value="Adult" />
+            <RegistryValue Name="Gender" Type="string" Value="Female" />
+          </RegistryKey>
+        </RegistryKey>
+      </Component>
       <Component Id="Com64" Guid="E9276E73-A065-5080-92CC-61473A92C678" Directory="TARGETDIR" Bitness="always64">
         <RegistryKey Root="HKLM" Key="SOFTWARE\Classes\CLSID\{5261CA16-3C40-4AD8-8EC6-4D4650485341}\InprocServer32" ForceDeleteOnUninstall="yes">
           <RegistryValue Type="string" Value="[INSTALLFOLDER]PhononSAPI64.dll" KeyPath="yes" />

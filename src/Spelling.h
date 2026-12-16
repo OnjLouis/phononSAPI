@@ -1,0 +1,39 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+#include "SpellingData.h"
+#include <regex>
+#include <string>
+
+namespace phonon {
+inline std::wstring spellingPrompt(std::wstring_view text, std::wstring_view language, bool americanEnglish) {
+    if (text.size() != 1) return std::wstring(text);
+    wchar_t glyph = text.front();
+    for (auto zero : decimalStarts) {
+        if (glyph >= zero && glyph <= zero + 9) { glyph = L'0' + (glyph - zero); break; }
+    }
+    if ((glyph >= 0xff21 && glyph <= 0xff3a) || (glyph >= 0xff41 && glyph <= 0xff5a)) glyph -= 0xfee0;
+    if (americanEnglish && language == L"en" && (glyph == L'z' || glyph == L'Z')) return L"zee!";
+    struct Table { std::wstring_view language; const SpellingRow* begin; const SpellingRow* end; };
+    constexpr Table tables[] = {
+#define PHONON_TABLE(code) {L"" #code, std::begin(spelling_##code), std::end(spelling_##code)}
+        PHONON_TABLE(ar), PHONON_TABLE(de), PHONON_TABLE(en), PHONON_TABLE(es), PHONON_TABLE(fi),
+        PHONON_TABLE(fr), PHONON_TABLE(hi), PHONON_TABLE(it), PHONON_TABLE(ja), PHONON_TABLE(ko),
+        PHONON_TABLE(nl), PHONON_TABLE(no), PHONON_TABLE(pl), PHONON_TABLE(pt), PHONON_TABLE(sv),
+#undef PHONON_TABLE
+    };
+    for (const auto& table : tables) {
+        if (table.language != language) continue;
+        for (auto row = table.begin; row != table.end; ++row) {
+            if (row->glyphs.find(glyph) != std::wstring_view::npos) return std::wstring(row->prompt);
+        }
+        break;
+    }
+    return std::wstring(text);
+}
+
+inline std::wstring expandControl(const std::wstring& text, std::wstring_view language) {
+    if (language != L"en" || text.find_first_of(L"cC") == text.npos) return text;
+    static const std::wregex abbreviation(LR"((^|\s)([\[(]?)ctrl([\])]?[.,;:!?]?)(?!\S|\s*\+))", std::regex::icase);
+    return std::regex_replace(text, abbreviation, L"$1$2Control$3");
+}
+}
