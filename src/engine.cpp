@@ -287,6 +287,7 @@ public:
         const bool smoothSayAll=setting(L"SmoothSayAll")==1;
         ULONGLONG offset = 0;
         try {
+            const bool singleFragment = fragment && !fragment->pNext;
             for (; fragment; fragment = fragment->pNext) {
                 if (site->GetActions() & SPVES_ABORT) return S_OK;
                 if (site->GetActions() & SPVES_SKIP) site->CompleteSkip(0);
@@ -314,7 +315,9 @@ public:
                 std::wstring text(fragment->pTextStart,fragment->ulTextLen);
                 if (fragment->State.eAction == SPVA_SpellOut) {
                     for (size_t position = 0; position < text.size();) {
-                        size_t length = text[position] >= 0xd800 && text[position] <= 0xdbff && position + 1 < text.size() ? 2 : 1;
+                        size_t length = 1;
+                        if (position + 1 < text.size() && ((text[position] >= 0xd800 && text[position] <= 0xdbff) ||
+                            isHamzaAboveAlif(std::wstring_view(text).substr(position,2),language))) length = 2;
                         HRESULT hr = request(spellingPrompt(std::wstring_view(text).substr(position,length),language,americanEnglish),
                                              fragment->State,site,offset);
                         if (hr != S_OK) return FAILED(hr) ? hr : S_OK;
@@ -322,6 +325,7 @@ public:
                     }
                     continue;
                 }
+                if (singleFragment && isHamzaAboveAlif(text,language)) text.assign(hamzaAboveAlifName);
                 for (size_t start = 0; start < text.size();) {
                     size_t end = std::min(start + 3000,text.size());
                     if (end < text.size()) {

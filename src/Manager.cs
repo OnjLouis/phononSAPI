@@ -54,7 +54,7 @@ namespace PhononSapi {
         public bool PlayOnVoiceChange;
     }
     public static class App {
-        public const string Version = "2.0.5";
+        public const string Version = "2.0.6";
         internal const string UpgradeCode = "{7688E43D-5355-50FC-AFF3-541E76F34049}";
         internal const string SoftwareUrl = "https://onj.me/software";
         internal const string DonationUrl = "https://onj.me/donate";

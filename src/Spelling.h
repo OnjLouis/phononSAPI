@@ -5,7 +5,15 @@
 #include <string>
 
 namespace phonon {
+inline constexpr std::wstring_view hamzaAboveAlifName =
+    L"\u0647\u064e\u0645\u0652\u0632\u064e\u0629 \u0641\u064e\u0648\u0652\u0642\u064e \u0627\u0644\u0623\u064e\u0644\u0650\u0641!";
+
+inline bool isHamzaAboveAlif(std::wstring_view text, std::wstring_view language) {
+    return language == L"ar" && (text == L"\u0623" || text == L"\u0627\u0654");
+}
+
 inline std::wstring spellingPrompt(std::wstring_view text, std::wstring_view language, bool americanEnglish) {
+    if (isHamzaAboveAlif(text, language)) return std::wstring(hamzaAboveAlifName);
     if (text.size() != 1) return std::wstring(text);
     wchar_t glyph = text.front();
     for (auto zero : decimalStarts) {

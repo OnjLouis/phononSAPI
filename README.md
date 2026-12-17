@@ -7,6 +7,11 @@ server or first-use download required.
 
 ## Changelog
 
+### 2.0.6
+
+- Arabic spelling and isolated-character speech now name hamza above alif.
+  Ordinary Arabic words are unchanged.
+
 ### 2.0.5
 
 - Fixed Voice Manager opening with all 107 built-in voices.
