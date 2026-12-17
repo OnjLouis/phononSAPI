@@ -24,12 +24,17 @@ std::wstring property(MSIHANDLE install, const wchar_t* name) {
     if (MsiGetPropertyW(install, name, value.data(), &size) != ERROR_SUCCESS) return {};
     value.resize(size); return value;
 }
-UINT fail(MSIHANDLE install, const std::wstring& text) {
+int message(MSIHANDLE install, INSTALLMESSAGE type, const std::wstring& text) {
     MSIHANDLE record = MsiCreateRecord(1);
     MsiRecordSetStringW(record, 0, L"[1]");
     MsiRecordSetStringW(record, 1, text.c_str());
-    MsiProcessMessage(install, INSTALLMESSAGE_ERROR, record);
-    MsiCloseHandle(record); return ERROR_INSTALL_FAILURE;
+    int result=MsiProcessMessage(install,type,record);
+    MsiCloseHandle(record);
+    return result;
+}
+UINT fail(MSIHANDLE install, const std::wstring& text) {
+    message(install,INSTALLMESSAGE_ERROR,text);
+    return ERROR_INSTALL_FAILURE;
 }
 bool ownedRegistration(MSIHANDLE install, const std::wstring& folder) {
     HKEY root = property(install,L"PhononRegistryRoot") == L"HKCU" ? HKEY_CURRENT_USER : HKEY_LOCAL_MACHINE;
@@ -54,6 +59,15 @@ bool resourceUsers(DWORD session, std::vector<RM_PROCESS_INFO>& users) {
     }
     return false;
 }
+bool scanUsage(std::vector<LPCWSTR>& paths, std::vector<RM_PROCESS_INFO>& users) {
+    DWORD session=0;
+    wchar_t key[CCH_RM_SESSION_KEY + 1]{};
+    if (RmStartSession(&session,0,key)!=ERROR_SUCCESS) return false;
+    struct EndSession {DWORD id;~EndSession(){RmEndSession(id);}} end{session};
+    users.clear();
+    return RmRegisterResources(session,static_cast<UINT>(paths.size()),paths.data(),0,nullptr,0,nullptr)==ERROR_SUCCESS &&
+        resourceUsers(session,users);
+}
 void waitForSettingsExit(const RM_UNIQUE_PROCESS& user, const std::wstring& settingsPath) {
     HANDLE process=OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION|SYNCHRONIZE,FALSE,user.dwProcessId);
     if (!process) return;
@@ -77,7 +91,7 @@ std::wstring blockersMessage(const std::vector<RM_PROCESS_INFO>& users) {
     size_t shown=(std::min)(names.size(),MaxShownNames);
     for (size_t i=0;i<shown;++i) text+=names[i]+L"\n";
     if (shown<names.size()) text+=L"And "+std::to_wstring(names.size()-shown)+L" more.\n";
-    return text+L"\nIf your screen reader is listed, switch it to another voice and keep it running. Save your work, close the other listed applications and try again. No apps were closed and no changes were made.";
+    return text+L"\nIf your screen reader is listed, switch it to another voice and keep it running. Save your work and close the other listed applications. No apps were closed and no changes were made.";
 }
 }
 extern "C" __declspec(dllexport) UINT __stdcall CheckPhononUsage(MSIHANDLE install) {
@@ -91,24 +105,29 @@ extern "C" __declspec(dllexport) UINT __stdcall CheckPhononUsage(MSIHANDLE insta
         if (folder.empty()) return fail(install,L"The installation folder could not be resolved.");
         if (folder.back()!=L'\\') folder+=L'\\';
         if (!ownedRegistration(install,folder)) return fail(install,L"Another installation owns the Phonon speech identifiers. No changes were made.");
-        DWORD session = 0; wchar_t key[CCH_RM_SESSION_KEY + 1]{};
-        if (RmStartSession(&session,0,key)!=ERROR_SUCCESS) return fail(install,L"Windows could not check for applications using Phonon. No changes were made.");
-        struct EndSession {DWORD id;~EndSession(){RmEndSession(id);}} end{session};
         std::vector<std::wstring> paths;
         for (auto name : {L"PhononSAPI.exe",L"PhononHost.exe",L"PhononSAPI32.dll",L"PhononSAPI64.dll",L"runtime\\ptts_ffi.dll",L"runtime\\libunwind.dll"})
             if (GetFileAttributesW((folder+name).c_str())!=INVALID_FILE_ATTRIBUTES) paths.push_back(folder+name);
         std::vector<LPCWSTR> names; for (const auto& path:paths) names.push_back(path.c_str());
         if (names.empty()) return ERROR_SUCCESS;
-        if (RmRegisterResources(session,static_cast<UINT>(names.size()),names.data(),0,nullptr,0,nullptr)!=ERROR_SUCCESS)
-            return fail(install,L"Windows could not check Phonon's files. No changes were made.");
         std::vector<RM_PROCESS_INFO> users;
-        if (!resourceUsers(session,users)) return fail(install,L"Windows could not determine whether Phonon is in use. No changes were made.");
+        if (!scanUsage(names,users)) return fail(install,L"Windows could not determine whether Phonon is in use. No changes were made.");
         if (users.size()==1) {
             // The settings app exits as soon as its elevated installer starts.
             waitForSettingsExit(users[0].Process,folder+L"PhononSAPI.exe");
-            if (!resourceUsers(session,users)) return fail(install,L"Windows could not recheck applications using Phonon. No changes were made.");
+            if (!scanUsage(names,users)) return fail(install,L"Windows could not recheck applications using Phonon. No changes were made.");
         }
-        if (!users.empty()) return fail(install,blockersMessage(users));
+        const auto ui=property(install,L"UILevel");
+        const bool interactive=ui==L"3" || ui==L"4" || ui==L"5";
+        while (!users.empty()) {
+            auto text=blockersMessage(users);
+            if (!interactive) return fail(install,text);
+            const auto retry=static_cast<INSTALLMESSAGE>(INSTALLMESSAGE_USER | MB_RETRYCANCEL | MB_ICONWARNING | MB_DEFBUTTON2);
+            int decision=message(install,retry,text+L"\n\nChoose Retry to continue this installation, or Cancel to exit.");
+            if (decision!=IDRETRY) return ERROR_INSTALL_USEREXIT;
+            // A fresh Restart Manager session must see locks released since the prompt.
+            if (!scanUsage(names,users)) return fail(install,L"Windows could not recheck applications using Phonon. No changes were made.");
+        }
         return ERROR_SUCCESS;
     } catch (...) {return fail(install,L"The installation safety check failed. No changes were made.");}
 }

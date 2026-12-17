@@ -21,7 +21,39 @@ namespace PhononSapi {
         static void Assert(bool value){if(!value)throw new Exception("Assertion failed: "+count);count++;}
         static void Reject(Action test){bool rejected=false;try{test();}catch{rejected=true;}Assert(rejected);}
         static string Url(string version){return "https://github.com/OnjLouis/phononSAPI/releases/download/v"+version+"/Phonon-SAPI-"+version+".msi";}
+        static void CheckCatalogue(string folder) {
+            var voices=App.Voices(folder);
+            foreach(string name in new[]{"Reuben","Tilly","Sterling","Marlowe","Brooklyn"})
+                Assert(voices.Count(v=>v.name==name)==1);
+            string fixture=Path.Combine(Path.GetTempPath(),"phonon-catalogue-"+Guid.NewGuid().ToString("N"));
+            string voiceFolder=Path.Combine(fixture,"model","voices");
+            Directory.CreateDirectory(voiceFolder);
+            try {
+                string catalogue=Path.Combine(fixture,"voices.json");
+                foreach(var voice in voices)File.WriteAllBytes(Path.Combine(voiceFolder,voice.name+".safetensors"),new byte[0]);
+                File.WriteAllBytes(Path.Combine(voiceFolder,"default.safetensors"),new byte[0]);
+                Action save=()=>File.WriteAllText(catalogue,App.Json.Serialize(voices));
+                save();
+                Assert(App.Voices(fixture).Count==voices.Count);
+                var added=new Voice{id="PhononSAPI_00_fixture_0123456789abcdef",legacyId="PhononSAPI_0123456789abcdef",
+                    name="Fixture",language="en",locale="en-GB",lcid="809",gender="Male"};
+                voices.Add(added);save();
+                Reject(()=>App.Voices(fixture));
+                File.WriteAllBytes(Path.Combine(voiceFolder,"Fixture.safetensors"),new byte[0]);
+                Assert(App.Voices(fixture).Count==voices.Count);
+                voices.Add(added);save();
+                Reject(()=>App.Voices(fixture));
+                voices.RemoveAt(voices.Count-1);
+                voices.RemoveAt(0);save();
+                Reject(()=>App.Voices(fixture));
+            } finally {Directory.Delete(fixture,true);}
+        }
         public static int Main(string[] args) {
+            if(args.Length==2 && args[0]=="--catalogue") {
+                CheckCatalogue(args[1]);
+                Console.WriteLine(count+" catalogue assertions passed.");
+                return 0;
+            }
             Assert(App.ParsePreferences("{}").PauseLength==0);
             Assert(App.ParsePreferences("{}").VoiceVariation==0);
             Assert(App.ParsePreferences("{}").GraphicsAdapter=="");
@@ -43,11 +75,11 @@ namespace PhononSapi {
             Assert(Installer.SafePath(folder,"model/config.json").StartsWith(folder));
             foreach(string path in new[]{"../escape","/absolute","C:/file","model\\config.json","a/../file","a//file","a/./file"})Reject(()=>Installer.SafePath(folder,path));
             Installer.Validate(folder);count++;
-            Assert(App.Voices(folder).Count==102);
+            CheckCatalogue(folder);
             string profile=Path.Combine(Path.GetDirectoryName(folder),"profile-"+Guid.NewGuid().ToString("N"));
             try {
                 string stock=Path.Combine(folder,"model","voices","Freya.safetensors");
-                var store=new ImportedVoices(profile,folder);
+                var store=new ImportedVoices(profile,folder,new LanguagePackStore(Path.Combine(profile,"language-packs")));
                 var id=store.Add(stock,"Fixture","en-GB");
                 byte[] tensor=store.ReadVoice(store.List().Single());
                 store.ChangeLanguage(id,"fr-FR");

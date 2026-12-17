@@ -24,8 +24,10 @@ namespace PhononSapi {
             try {
                 using(var payload=new SetupPayload()) {
                     if(quiet)return SetupForm.RunInstaller(payload,null);
-                    if(WindowsInstaller.FindBlockers(App.InstallRoot,0).Length!=0)return Recover(payload,null);
-                    try {return SetupForm.RunInstaller(payload,null,false);}
+                    try {
+                        if(WindowsInstaller.FindBlockers(App.InstallRoot,0).Length!=0)return Recover(payload,null);
+                        return SetupForm.RunInstaller(payload,null,false);
+                    }
                     catch(IOException error){App.Log(error.ToString());return Recover(payload,error.Message);}
                 }
             } catch(Exception error) {

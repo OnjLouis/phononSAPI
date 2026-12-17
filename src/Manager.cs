@@ -54,7 +54,7 @@ namespace PhononSapi {
         public bool PlayOnVoiceChange;
     }
     public static class App {
-        public const string Version = "2.0.4";
+        public const string Version = "2.0.5";
         internal const string UpgradeCode = "{7688E43D-5355-50FC-AFF3-541E76F34049}";
         internal const string SoftwareUrl = "https://onj.me/software";
         internal const string DonationUrl = "https://onj.me/donate";
@@ -138,15 +138,20 @@ namespace PhononSapi {
         }
         public static List<Voice> Voices(string folder) {
             var voices = Json.Deserialize<List<Voice>>(File.ReadAllText(Path.Combine(folder,"voices.json")));
-            if (voices == null || voices.Count != 102 || voices.Select(v => v.id).Distinct().Count() != voices.Count)
+            if (voices == null || voices.Count == 0)
                 throw new InvalidDataException("The voice catalogue is incomplete.");
+            var ids=new HashSet<string>(StringComparer.Ordinal);
+            var stock=new HashSet<string>(Directory.EnumerateFiles(Path.Combine(folder,"model","voices"),"*.safetensors")
+                .Select(Path.GetFileNameWithoutExtension),StringComparer.OrdinalIgnoreCase);
+            stock.Remove("default"); // The engine fallback is not a selectable voice.
             foreach (var v in voices) {
-                if (!System.Text.RegularExpressions.Regex.IsMatch(v.id ?? "", @"^PhononSAPI_0[0-7]_[a-z0-9]+_[0-9a-f]{16}$") ||
+                if (v==null || !System.Text.RegularExpressions.Regex.IsMatch(v.id ?? "", @"^PhononSAPI_0[0-7]_[a-z0-9]+_[0-9a-f]{16}$") ||
                     !System.Text.RegularExpressions.Regex.IsMatch(v.legacyId ?? "", @"^PhononSAPI_[0-9a-f]{16}$") ||
                     String.IsNullOrWhiteSpace(v.name) || v.name.IndexOfAny(new[] {'/','\\','\0'}) >= 0 ||
-                    !new[] {"en","de","es","fr","pt"}.Contains(v.language))
+                    !new[] {"en","de","es","fr","pt"}.Contains(v.language) || !ids.Add(v.id) || !stock.Remove(v.name))
                     throw new InvalidDataException("Invalid voice catalogue.");
             }
+            if(stock.Count!=0)throw new InvalidDataException("The voice catalogue is incomplete.");
             return voices;
         }
         public static string LanguageName(string locale) {

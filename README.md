@@ -7,6 +7,12 @@ server or first-use download required.
 
 ## Changelog
 
+### 2.0.5
+
+- Fixed Voice Manager opening with all 107 built-in voices.
+- If a speech application is holding Phonon open, the Windows Installer
+  offers Retry and keeps the same installation open while you close the app.
+
 ### 2.0.4
 
 - Improved pronunciation of letters and digits in SAPI spelling requests.
