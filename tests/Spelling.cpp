@@ -13,6 +13,16 @@ int main() {
     constexpr auto hamzaName = L"\u0647\u064e\u0645\u0652\u0632\u064e\u0629 \u0641\u064e\u0648\u0652\u0642\u064e \u0627\u0644\u0623\u064e\u0644\u0650\u0641!";
     assert(spellingPrompt(L"\u0623", L"ar", false) == hamzaName);
     assert(spellingPrompt(L"\u0627\u0654", L"ar", false) == hamzaName);
+    assert(spellingPrompt(L"\u0629", L"ar", false) ==
+        L"\u062a\u064e\u0627\u0621\u0652 \u0645\u064e\u0631\u0652\u0628\u064f\u0648\u0637\u064e\u0629!");
+    assert(spellingPrompt(L"\u0649", L"ar", false) ==
+        L"\u0623\u064e\u0644\u0650\u0641\u0652 \u0645\u064e\u0642\u0652\u0635\u064f\u0648\u0631\u064e\u0629!");
+    assert(spellingPrompt(L"\u0629", L"en", false) == L"\u0629");
+    assert(spellingPrompt(L"\u0645\u0639\u0649", L"ar", false) == L"\u0645\u0639\u0649");
+    assert(isolatedArabicPrompt(L"\u0629", L"ar") == spellingPrompt(L"\u0629", L"ar", false));
+    assert(isolatedArabicPrompt(L"\u0649", L"ar") == spellingPrompt(L"\u0649", L"ar", false));
+    assert(isolatedArabicPrompt(L"\u0645\u062f\u0631\u0633\u0629 \u062d\u062a\u0649", L"ar").empty());
+    assert(isolatedArabicPrompt(L"\u0649", L"en").empty());
     assert(spellingPrompt(L"?", L"en", true) == L"?");
     assert(spellingPrompt(L"12", L"en", true) == L"12");
     assert(expandControl(L"Hold CTRL (or tap Ctrl).", L"en") == L"Hold Control (or tap Control).");

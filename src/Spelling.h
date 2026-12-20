@@ -12,8 +12,16 @@ inline bool isHamzaAboveAlif(std::wstring_view text, std::wstring_view language)
     return language == L"ar" && (text == L"\u0623" || text == L"\u0627\u0654");
 }
 
+inline std::wstring_view isolatedArabicPrompt(std::wstring_view text, std::wstring_view language) {
+    if (language != L"ar") return {};
+    if (isHamzaAboveAlif(text, language)) return hamzaAboveAlifName;
+    if (text == L"\u0629") return L"\u062a\u064e\u0627\u0621\u0652 \u0645\u064e\u0631\u0652\u0628\u064f\u0648\u0637\u064e\u0629!";
+    if (text == L"\u0649") return L"\u0623\u064e\u0644\u0650\u0641\u0652 \u0645\u064e\u0642\u0652\u0635\u064f\u0648\u0631\u064e\u0629!";
+    return {};
+}
+
 inline std::wstring spellingPrompt(std::wstring_view text, std::wstring_view language, bool americanEnglish) {
-    if (isHamzaAboveAlif(text, language)) return std::wstring(hamzaAboveAlifName);
+    if (auto name = isolatedArabicPrompt(text, language); !name.empty()) return std::wstring(name);
     if (text.size() != 1) return std::wstring(text);
     wchar_t glyph = text.front();
     for (auto zero : decimalStarts) {

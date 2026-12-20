@@ -7,6 +7,12 @@ server or first-use download required.
 
 ## Changelog
 
+### 2.0.8
+
+Clearer English numbers and 24-hour times. UK English voices say "one
+hundred and five"; US English voices keep "one hundred five". Also improves
+selected English pronunciations and Arabic character echo.
+
 ### 2.0.7
 
 - Added optional Volume boost to Phonon SAPI settings. It makes speech louder

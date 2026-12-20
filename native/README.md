@@ -14,6 +14,10 @@ Use the pinned upstream revision and Windows patch listed for that tag.
 Distribute the matching `ptts_ffi.dll`, `libunwind.dll`, and dependency
 notices under the documented package locations. Do not use the older
 SAPI runtime for optional language packs: it rejects their language codes.
+For builds with updated English reading, apply `ptts-english-reading.patch`
+after the other native patches, then `ptts-british-english.patch`, or use the
+matching tested NVDA runtime. The existing UK English SAPI tokens select
+the regional normalization profile; no installer or voice identity changes.
 The Windows installer registers one read-only imported voice enumerator in
 each registry view; individual imports do not write machine-wide registrations.
 

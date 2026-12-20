@@ -159,7 +159,7 @@ class Engine final : public ISpTTSEngine, public ISpObjectWithToken {
     std::unique_ptr<Child> child;
     std::mutex mutex;
     std::wstring voice = L"Maeve", language = L"en";
-    bool americanEnglish = false;
+    bool americanEnglish = false, britishEnglish = false;
     HRESULT write(ISpTTSEngineSite* site, const void* data, ULONG bytes, ULONGLONG& offset) {
         USHORT volume = 100; site->GetVolume(&volume);
         std::vector<short> scaled(bytes / sizeof(short));
@@ -188,6 +188,8 @@ class Engine final : public ISpTTSEngine, public ISpObjectWithToken {
         if (!child->running() && !child->start(directory(module))) return HRESULT_FROM_WIN32(ERROR_PROCESS_ABORTED);
         Request request;
         auto input = utf8(text), speaker = utf8(voice), locale = utf8(language);
+        if (britishEnglish && locale == "en" && (!state.LangID || PRIMARYLANGID(state.LangID) == LANG_ENGLISH))
+            locale = "en-gb";
         long rate = 0;
         site->GetRate(&rate);
         request.textBytes = static_cast<uint32_t>(input.size());
@@ -259,6 +261,7 @@ public:
             wchar_t* voiceLcid = nullptr;
             if (SUCCEEDED(attributes->GetStringValue(L"Language", &voiceLcid))) {
                 americanEnglish = std::wstring_view(voiceLcid) == L"409";
+                britishEnglish = std::wstring_view(voiceLcid) == L"809";
                 CoTaskMemFree(voiceLcid);
             }
             attributes->Release();
@@ -325,7 +328,9 @@ public:
                     }
                     continue;
                 }
-                if (singleFragment && isHamzaAboveAlif(text,language)) text.assign(hamzaAboveAlifName);
+                if (singleFragment) {
+                    if (auto name = isolatedArabicPrompt(text,language); !name.empty()) text.assign(name);
+                }
                 for (size_t start = 0; start < text.size();) {
                     size_t end = std::min(start + 3000,text.size());
                     if (end < text.size()) {
