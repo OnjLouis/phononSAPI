@@ -12,6 +12,7 @@
 #include "SapiImportedVoice.h"
 #include "LanguagePackPaths.h"
 #include "pause_length.h"
+#include "VolumeBoost.h"
 
 using namespace phonon;
 static void log(const std::string& message) noexcept {
@@ -141,6 +142,7 @@ struct Sink {
     HANDLE output;
     HANDLE cancel;
     sonicStream stream;
+    bool volumeBoost;
     bool failed = false;
     PauseLength pauses{};
     std::vector<short> adjusted;
@@ -151,8 +153,9 @@ struct Sink {
         return true;
     }
     bool cancelled() const { return WaitForSingleObject(cancel, 0) == WAIT_OBJECT_0; }
-    bool send(const short* pcm, size_t count) {
+    bool send(short* pcm, size_t count) {
         if (cancelled() || failed) return false;
+        applyVolumeBoost(pcm, count, volumeBoost);
         Response frame{Magic, Frame::Audio, static_cast<uint32_t>(count * sizeof(short))};
         failed = !writeExact(output, &frame, sizeof(frame)) || !writeExact(output, pcm, frame.bytes);
         return !failed && !cancelled();
@@ -296,7 +299,7 @@ int wmain(int argc, wchar_t** argv) {
                 std::unique_ptr<sonicStreamStruct, decltype(&sonicDestroyStream)> owner(stream, sonicDestroyStream);
                 sonicSetSpeed(stream, request.speed); sonicSetPitch(stream, request.pitch);
                 sonicSetVolume(stream, request.volume);
-                Sink sink{output, cancel, stream};
+                Sink sink{output, cancel, stream, request.volume != 0 && setting(L"VolumeBoost") == 1};
                 DWORD pause = setting(L"PauseLength");
                 if ((pause == PAUSE_SHORTER || pause == PAUSE_LONGER) && request.volume != 0) {
                     sink.pauses.mode = static_cast<PauseMode>(pause);

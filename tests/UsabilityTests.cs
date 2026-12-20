@@ -63,6 +63,18 @@ namespace PhononSapi {
                         var reset=(Button)typeof(MainForm).GetField("resetSample",fields).GetValue(form);
                         var smooth=(CheckBox)typeof(MainForm).GetField("smoothSayAll",fields).GetValue(form);
                         var pause=(ComboBox)typeof(MainForm).GetField("pauseLength",fields).GetValue(form);
+                        var volume=(NumericUpDown)typeof(MainForm).GetField("volume",fields).GetValue(form);
+                        var boost=(CheckBox)typeof(MainForm).GetField("volumeBoost",fields).GetValue(form);
+                        Assert(!boost.Checked && boost.TabStop && boost.Parent==volume.Parent &&
+                            boost.TabIndex==volume.TabIndex+2 && pause.TabIndex==boost.TabIndex+2 &&
+                            boost.AccessibilityObject.Name=="Volume boost" &&
+                            boost.AccessibilityObject.Role==AccessibleRole.CheckButton);
+                        boost.Checked=true;
+                        Assert(App.LoadPreferences().VolumeBoost);
+                        using(var reopened=new MainForm())
+                            Assert(((CheckBox)typeof(MainForm).GetField("volumeBoost",fields).GetValue(reopened)).Checked);
+                        boost.Checked=false;
+                        Assert(!App.LoadPreferences().VolumeBoost);
                         Assert(!smooth.Checked && smooth.TabStop && smooth.Parent==pause.Parent &&
                             smooth.TabIndex==pause.TabIndex+2 && smooth.AccessibilityObject.Name=="Smooth Say All" &&
                             smooth.AccessibilityObject.Role==AccessibleRole.CheckButton);
@@ -84,6 +96,7 @@ namespace PhononSapi {
                 } finally {folderField.SetValue(null,originalFolder);dataField.SetValue(null,originalData);}
             });
             Test("neutral controls use 50",()=>Assert(new Preferences().Rate==50 && new Preferences().Pitch==50));
+            Test("Volume boost is off in existing preferences",()=>Assert(!Parse("{}").VolumeBoost));
             Test("Smooth Say All requires opt-in and persists",()=>{
                 var field=typeof(Preferences).GetField("SmoothSayAll");
                 Assert(field!=null);

@@ -7,6 +7,11 @@ server or first-use download required.
 
 ## Changelog
 
+### 2.0.7
+
+- Added optional Volume boost to Phonon SAPI settings. It makes speech louder
+  in SAPI apps, respects mute and is off by default.
+
 ### 2.0.6
 
 - Arabic spelling and isolated-character speech now name hamza above alif.
@@ -181,6 +186,9 @@ pitch is supported through SAPI XML. Audio uses that application's selected
 SAPI output device or file, not a separate Phonon playback device.
 In the settings application, rate and pitch range from 0 to 100; 50 is neutral.
 Other SAPI applications retain their own control ranges.
+**Volume boost** is off by default. Enable it for up to about 3.5 dB more
+speech volume, with a soft limiter to prevent clipping. It applies from the
+next utterance in any application using Phonon SAPI and respects mute.
 
 This is a SAPI 5 engine, not a OneCore voice package. Applications that only use
 Windows OneCore voices are not supported. Windows on ARM and non-AVX2 processors
