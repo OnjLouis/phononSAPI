@@ -15,6 +15,7 @@ inline bool isHamzaAboveAlif(std::wstring_view text, std::wstring_view language)
 inline std::wstring_view isolatedArabicPrompt(std::wstring_view text, std::wstring_view language) {
     if (language != L"ar") return {};
     if (isHamzaAboveAlif(text, language)) return hamzaAboveAlifName;
+    if (text == L"\u0621") return L"\u0647\u064e\u0645\u0652\u0632\u064e\u0629 \u0639\u064e\u0644\u064e\u0649 \u0627\u0644\u0633\u0651\u064e\u0637\u0652\u0631!";
     if (text == L"\u0629") return L"\u062a\u064e\u0627\u0621\u0652 \u0645\u064e\u0631\u0652\u0628\u064f\u0648\u0637\u064e\u0629!";
     if (text == L"\u0649") return L"\u0623\u064e\u0644\u0650\u0641\u0652 \u0645\u064e\u0642\u0652\u0635\u064f\u0648\u0631\u064e\u0629!";
     return {};

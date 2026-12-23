@@ -64,6 +64,7 @@ namespace PhononSapi {
             string source=ValidateDownloadFolder(downloadFolder);
             string envelope=ReadManifest(Path.Combine(source,Manifest));
             UpdateInfo info=Updater.Verify(envelope);
+            Updater.RequireInstalledArchitecture(info);
             EnsureNewer(info);
             string download=Path.Combine(source,"Phonon-SAPI-"+info.version+".msi");
             RequireRegularPath(download);
@@ -159,6 +160,7 @@ namespace PhononSapi {
                     string envelope=Path.Combine(Root,Manifest), package=Path.Combine(Root,Package);
                     if(DateTime.UtcNow-File.GetLastWriteTimeUtc(envelope)>Lifetime)throw new IOException("The queued update expired. Check for updates again.");
                     var info=Updater.Verify(ReadManifest(envelope));
+                    Updater.RequireInstalledArchitecture(info);
                     EnsureNewer(info);
                     RequireRegularPath(package);
                     using(var input=File.OpenRead(package)) {

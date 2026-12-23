@@ -5,7 +5,39 @@ Includes 107 voices in English, French, German, Spanish and Portuguese, includin
 English character voices. The model and voices are included, with no speech
 server or first-use download required.
 
+## App support and voice requests
+
+Think of this app as the shopkeeper and Gradium as the maker. We make
+Gradium's voices available on this platform and help when they don't work
+here. Gradium makes the speech models and decides what to add to them.
+
+- Report problems with installation, downloads, accessibility, voice imports,
+  or playback in [this app's GitHub issues](https://github.com/OnjLouis/phononSAPI/issues).
+- Request new voices, languages, or expressive and emotional speaking styles
+  through [Gradium's Phonon feedback form](https://gradium.ai/feedback?product=on-device-tts&type=improvement).
+
 ## Changelog
+
+### 2.0.12
+
+- A native ARM64 edition uses the ARM CPU for speech even in emulated x64
+  and 32-bit SAPI applications. Status shows the engine that actually runs.
+  The x64 and ARM64 editions receive their own updates.
+- Open compatible voice files from File Explorer. Phonon does not change
+  the default file association or the default Windows voice.
+- Retry GPU from Settings after a fallback, without restarting speech apps.
+  The Settings window also fits smaller screens and enlarged text better.
+- Choose a reading fallback voice for another language. UK English uses
+  "and" in larger numbers and retains pounds and pence. Gradium's rules
+  improve reading dates, fractions, comparisons and units.
+- Arabic spelling and standalone character speech name hamza on the line.
+
+### 2.0.9
+
+- **Reading fallback** lets Phonon use a second voice for another language.
+  It is off by default and does not change the system voice.
+- UK English uses "and" in numbers such as 356 and 2026 in sentences.
+  US English keeps its own number style.
 
 ### 2.0.8
 
@@ -177,7 +209,12 @@ Norwegian Bokmal, Polish and Swedish. They work offline after download.
 
 ## Imported voices
 
-Open **Manage Imported Voices** to find all your imports in one list. Use
+Use File Explorer's **Open with > Phonon SAPI** on a compatible `.safetensors`
+file to open the same preview and import dialog with the name filled in. It
+adds the voice to the Windows SAPI catalogue only after you confirm. The
+native Phonon add-on for NVDA has a separate voice library.
+
+In **Manage Imported Voices**, use
 **Add Voice** to choose a compatible `.safetensors` file. Use **Preview Voice**
 to hear it before saving. Preview uses English until you choose a language.
 Give it a name and select its spoken language. If the language is wrong, select
@@ -218,11 +255,26 @@ intonation. The setting applies to all voices; the difference can be subtle.
 **Pause length** keeps the original timing with **Default** or adjusts longer
 gaps within speech with **Shorter** or **Longer**. It applies to the next
 utterance in any application using a Phonon SAPI voice.
-**Status** reports built-in and imported voice counts and the actual initialized engine: GPU (Vulkan), CPU
-with GPU disabled, or CPU fallback when GPU initialization was unavailable.
+**Status** reports built-in and imported voice counts and the engine actually
+running. Vulkan shows the graphics adapter when known. CPU Status distinguishes
+native x64, native ARM64, and x64 emulation on ARM where Windows can identify
+the speech process. The architecture of the app using a voice does not decide
+which engine runs it.
+The Windows ARM64 package uses native CPU synthesis for both native and
+emulated SAPI applications. GPU acceleration is not available in that package.
+When Status says GPU initialization was unavailable, choose **Retry GPU**. Each affected app retries
+on its next speech request without restarting the app. If the retry fails or
+does not start in time, the app continues using its existing CPU engine.
 Before speech has initialized an engine, it reports that no result is available.
 Different applications can hold independent engines and therefore use additional
 memory. Text, audio and voice data are not uploaded.
+
+Use **Adjust reading fallback** to choose one installed language and voice.
+Phonon uses it for matching language tags or a distinct script, such as
+Arabic mixed into English. It does not guess between untagged languages that
+share a script. The primary and alternate can both stay ready after use.
+Choose **None** to turn this off. If the alternate is unavailable, Phonon
+keeps using the primary voice.
 
 Bookmarks and explicit XML pauses are supported. Precise word highlighting,
 phoneme/viseme events, SAPI pronunciation lexicons and sentence-skipping are not

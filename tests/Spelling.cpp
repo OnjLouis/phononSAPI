@@ -13,6 +13,12 @@ int main() {
     constexpr auto hamzaName = L"\u0647\u064e\u0645\u0652\u0632\u064e\u0629 \u0641\u064e\u0648\u0652\u0642\u064e \u0627\u0644\u0623\u064e\u0644\u0650\u0641!";
     assert(spellingPrompt(L"\u0623", L"ar", false) == hamzaName);
     assert(spellingPrompt(L"\u0627\u0654", L"ar", false) == hamzaName);
+    constexpr auto lineHamza = L"\u0621";
+    constexpr auto lineHamzaName = L"\u0647\u064e\u0645\u0652\u0632\u064e\u0629 \u0639\u064e\u0644\u064e\u0649 \u0627\u0644\u0633\u0651\u064e\u0637\u0652\u0631!";
+    assert(spellingPrompt(lineHamza, L"ar", false) == lineHamzaName);
+    assert(isolatedArabicPrompt(lineHamza, L"ar") == lineHamzaName);
+    assert(isolatedArabicPrompt(lineHamza, L"en").empty());
+    assert(isolatedArabicPrompt(L"\u0634\u064a\u0621", L"ar").empty());
     assert(spellingPrompt(L"\u0629", L"ar", false) ==
         L"\u062a\u064e\u0627\u0621\u0652 \u0645\u064e\u0631\u0652\u0628\u064f\u0648\u0637\u064e\u0629!");
     assert(spellingPrompt(L"\u0649", L"ar", false) ==

@@ -17,6 +17,7 @@ using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
 using Microsoft.Win32;
+using Microsoft.Win32.SafeHandles;
 
 [assembly: AssemblyTitle("Phonon SAPI")]
 [assembly: AssemblyVersion(PhononSapi.App.Version + ".0")]
@@ -53,9 +54,10 @@ namespace PhononSapi {
         public int PauseLength;
         public bool SmoothSayAll;
         public bool PlayOnVoiceChange;
+        public string ReadingFallback = "";
     }
     public static class App {
-        public const string Version = "2.0.8";
+        public const string Version = "2.0.12";
         internal const string UpgradeCode = "{7688E43D-5355-50FC-AFF3-541E76F34049}";
         internal const string SoftwareUrl = "https://onj.me/software";
         internal const string DonationUrl = "https://onj.me/donate";
@@ -136,6 +138,7 @@ namespace PhononSapi {
                 key.SetValue("VolumeBoost",p.VolumeBoost ? 1 : 0,RegistryValueKind.DWord);
                 key.SetValue("PauseLength",p.PauseLength,RegistryValueKind.DWord);
                 key.SetValue("SmoothSayAll",p.SmoothSayAll ? 1 : 0,RegistryValueKind.DWord);
+                key.SetValue("ReadingFallback",p.ReadingFallback ?? "",RegistryValueKind.String);
             }
         }
         public static List<Voice> Voices(string folder) {
@@ -175,6 +178,11 @@ namespace PhononSapi {
                 if(args.Length==4 && args[0]==CooperativeUpdate.Option)return CooperativeUpdate.Run(args);
                 if(args.Length==2 && args[0]==RestartUpdate.QueueOption){RestartUpdate.Queue(args[1]);return 0;}
                 if(args.Length==1 && args[0]==RestartUpdate.CancelOption){RestartUpdate.Cancel();return 0;}
+                if(args.Length==2 && args[0]==ImportedVoices.OpenFileOption){
+                    string locale;
+                    ImportVoiceDialog.ImportFile(new ImportedVoices(Data,Folder),args[1],null,out locale);
+                    return 0;
+                }
                 if (args.Length != 0) throw new ArgumentException("Unknown command line option.");
                 Application.Run(new MainForm()); return 0;
             } catch (Exception error) {
@@ -223,19 +231,88 @@ namespace PhononSapi {
     }
 
     internal static class BackendStatus {
-        internal static string Describe(int[] states,bool requestedGpu,bool unknownActive) {
-            var names=states.Distinct().OrderBy(x=>x).Select(x=>x==1?"Initializing":x==2?"GPU (Vulkan)":x==3?"CPU (GPU disabled)":x==4?"CPU fallback (GPU initialization unavailable)":x==5?"Initialization failed":"Unknown backend").ToArray();
+        const string GpuRetrySetting="GpuRetryGeneration";
+        const uint QueryLimitedInformation=0x1000;
+        const ushort MachineUnknown=0, MachineX64=0x8664, MachineArm64=0xaa64;
+        const int Starting=1,Vulkan=2,Cpu=3,CpuFallback=4,Failed=5;
+
+        [DllImport("kernel32.dll")] static extern SafeProcessHandle OpenProcess(uint access,bool inherit,int id);
+        [DllImport("kernel32.dll",CharSet=CharSet.Unicode)]
+        static extern bool QueryFullProcessImageName(SafeProcessHandle process,uint flags,StringBuilder path,ref int length);
+        [DllImport("kernel32.dll",ExactSpelling=true)]
+        static extern bool IsWow64Process2(SafeProcessHandle process,out ushort image,out ushort native);
+
+        internal static void RequestGpuRetry() {
+            using(var key=Registry.CurrentUser.CreateSubKey(App.ProductKey)) {
+                object current=key.GetValue(GpuRetrySetting);
+                int next=current is int?unchecked((int)current+1):1;
+                key.SetValue(GpuRetrySetting,next,RegistryValueKind.DWord);
+            }
+        }
+
+        internal static string CpuLabel(ushort image,ushort native) {
+            if(native==MachineArm64) {
+                if(image==MachineArm64)return "CPU (native ARM64)";
+                if(image==MachineX64)return "CPU (x64 emulated on ARM)";
+            } else if(native==MachineX64 && image==MachineX64)return "CPU (native x64)";
+            return null;
+        }
+        internal static bool HasCpuOnlyArmHelper(string folder) {
+            try {return ExecutableMachine(Path.Combine(folder,"PhononHost.exe"))==MachineArm64;}
+            catch(IOException){return false;}
+            catch(UnauthorizedAccessException){return false;}
+        }
+        internal static ushort ExecutableMachine(string path) {
+            const ushort DosSignature=0x5a4d;
+            const uint PeSignature=0x00004550;
+            const int PePointerOffset=0x3c;
+            using(var file=File.Open(path,FileMode.Open,FileAccess.Read,FileShare.Read|FileShare.Delete))
+            using(var header=new BinaryReader(file)) {
+                if(file.Length<PePointerOffset+sizeof(int) || header.ReadUInt16()!=DosSignature)return MachineUnknown;
+                file.Position=PePointerOffset;
+                int offset=header.ReadInt32();
+                if(offset<PePointerOffset+sizeof(int) || offset>file.Length-sizeof(uint)-sizeof(ushort))return MachineUnknown;
+                file.Position=offset;
+                return header.ReadUInt32()==PeSignature?header.ReadUInt16():MachineUnknown;
+            }
+        }
+        static string CpuLabelForProcess(SafeProcessHandle process,string executable) {
+            try {
+                ushort image,native;
+                if(!IsWow64Process2(process,out image,out native))return null;
+                // An emulated x64 process on ARM can report the same image value as a native process.
+                if(image==MachineUnknown)image=ExecutableMachine(executable);
+                return CpuLabel(image,native);
+            } catch(EntryPointNotFoundException){return null;}
+              catch(IOException){return null;}
+              catch(UnauthorizedAccessException){return null;}
+        }
+        internal static string Describe(IList<Tuple<int,string>> reports,bool requestedGpu,bool unknownActive) {
+            var names=reports.OrderBy(r=>r.Item1).Select(r=>{
+                switch(r.Item1) {
+                    case Starting:return "Initializing";
+                    case Vulkan:return "GPU (Vulkan)";
+                    case Cpu:return r.Item2??"CPU (GPU disabled)";
+                    case CpuFallback:return r.Item2==null?"CPU fallback (GPU initialization unavailable)":r.Item2+" (GPU initialization unavailable)";
+                    case Failed:return "Initialization failed";
+                    default:return "Unknown backend";
+                }
+            }).Distinct().ToArray();
             string text=names.Length==0?(unknownActive?"Current engine has not reported its backend.":"Not initialized."):String.Join("; ",names)+".";
             if(names.Length>0 && unknownActive)text+=" Another engine has not reported its backend.";
-            if((requestedGpu && states.Contains(3)) || (!requestedGpu && states.Any(x=>x==2 || x==4)))text+=" GPU preference changes apply on the next utterance.";
+            if(reports.Any(r=>requestedGpu?r.Item1==Cpu:r.Item1==Vulkan || r.Item1==CpuFallback))text+=" GPU preference changes apply on the next utterance.";
             return text;
         }
-        internal static string Current(bool requestedGpu) {
-            var states=new List<int>();var adapters=new SortedSet<string>(StringComparer.CurrentCultureIgnoreCase);bool unknown=false;
+        internal static string Current(bool requestedGpu,out bool cpuFallback) {
+            var reports=new List<Tuple<int,string>>();var adapters=new SortedSet<string>(StringComparer.CurrentCultureIgnoreCase);bool unknown=false;
             foreach(var process in Process.GetProcessesByName("PhononHost").Take(64))using(process) {
-                try {
-                    string path=process.MainModule.FileName;
-                    string folder=Path.GetDirectoryName(path);
+                try { using(var handle=OpenProcess(QueryLimitedInformation,false,process.Id)) {
+                    if(handle.IsInvalid)continue;
+                    var path=new StringBuilder(32768);
+                    int length=path.Capacity;
+                    if(!QueryFullProcessImageName(handle,0,path,ref length))continue;
+                    string executable=path.ToString();
+                    string folder=Path.GetDirectoryName(executable);
                     if(!String.Equals(folder,App.Folder,StringComparison.OrdinalIgnoreCase) && !String.Equals(folder,App.InstallRoot,StringComparison.OrdinalIgnoreCase))continue;
                     try {
                         using(var mapping=MemoryMappedFile.OpenExisting("Local\\PhononSAPI.Backend."+process.Id,MemoryMappedFileRights.Read))
@@ -243,8 +320,9 @@ namespace PhononSapi {
                             uint version=view.ReadUInt32(4);
                             if(view.ReadUInt32(0)!=0x42534850 || (version!=1 && version!=2) ||
                                view.ReadUInt64(8)!=(ulong)process.StartTime.ToUniversalTime().ToFileTimeUtc() || view.ReadUInt32(20)!=0){unknown=true;continue;}
-                            int state=view.ReadInt32(16);if(state<1 || state>5){unknown=true;continue;}states.Add(state);
-                            if(version==2 && state==2)using(var nameView=mapping.CreateViewAccessor(24,256,MemoryMappedFileAccess.Read)) {
+                            int state=view.ReadInt32(16);if(state<Starting || state>Failed){unknown=true;continue;}
+                            reports.Add(Tuple.Create(state,state==Cpu || state==CpuFallback?CpuLabelForProcess(handle,executable):null));
+                            if(version==2 && state==Vulkan)using(var nameView=mapping.CreateViewAccessor(24,256,MemoryMappedFileAccess.Read)) {
                                 var name=new StringBuilder();
                                 for(int index=0;index<128;index++){
                                     char ch=(char)nameView.ReadUInt16(index*2);
@@ -255,9 +333,10 @@ namespace PhononSapi {
                             }
                         }
                     }catch(FileNotFoundException){unknown=true;}
-                }catch(InvalidOperationException){}catch(System.ComponentModel.Win32Exception){}catch(UnauthorizedAccessException){unknown=true;}catch(IOException){unknown=true;}
+                }}catch(InvalidOperationException){}catch(System.ComponentModel.Win32Exception){}catch(UnauthorizedAccessException){unknown=true;}catch(IOException){unknown=true;}
             }
-            string status=Describe(states.ToArray(),requestedGpu,unknown);
+            cpuFallback=reports.Any(r=>r.Item1==CpuFallback);
+            string status=Describe(reports,requestedGpu,unknown);
             return adapters.Count==0?status:status.Replace("GPU (Vulkan)","GPU (Vulkan): "+String.Join(", ",adapters));
         }
     }
@@ -372,6 +451,7 @@ namespace PhononSapi {
 
     public sealed class UpdateInfo {
         public string product; public string version; public string url; public string sha256;
+        public string architecture;
         public long size; public string changes;
         internal string SignedManifest;
     }
@@ -400,27 +480,47 @@ namespace PhononSapi {
         static void ValidateInfo(UpdateInfo info) {
             if(info==null) throw new InvalidDataException("Missing update metadata.");
             if(info.product!="phononSapi" || !System.Text.RegularExpressions.Regex.IsMatch(info.version??"",@"^\d+\.\d+\.\d+$") ||
-                info.url!="https://github.com/"+Repo+"/releases/download/v"+info.version+"/Phonon-SAPI-"+info.version+".msi" ||
+                (info.architecture!=null && info.architecture!="x64" && info.architecture!="arm64") ||
+                info.url!="https://github.com/"+Repo+"/releases/download/v"+info.version+"/Phonon-SAPI-"+info.version+
+                    (info.architecture=="arm64"?"-ARM64":"")+".msi" ||
                 info.size<=0 || info.size>256L*1024*1024 || !System.Text.RegularExpressions.Regex.IsMatch(info.sha256??"",@"^[0-9a-f]{64}$"))
                 throw new InvalidDataException("Signed update metadata does not match Phonon SAPI.");
+        }
+        internal static string ManifestAsset(bool nativeArm) {
+            return nativeArm?"phononSapi-arm64-update.json":"phononSapi-update.json";
+        }
+        internal static void RequireArchitecture(UpdateInfo info,bool nativeArm) {
+            if((info.architecture??"x64")!=(nativeArm?"arm64":"x64"))
+                throw new InvalidDataException("The signed update is for a different Phonon SAPI architecture.");
+        }
+        internal static void RequireInstalledArchitecture(UpdateInfo info) {
+            string helper=Path.Combine(App.InstallRoot,"PhononHost.exe");
+            ushort image=BackendStatus.ExecutableMachine(helper);
+            if(image!=0xaa64 && image!=0x8664)
+                throw new InvalidDataException("The installed Phonon SAPI architecture could not be verified.");
+            RequireArchitecture(info,image==0xaa64);
         }
         public static HttpClient Client() {
             var client=new HttpClient {Timeout=TimeSpan.FromMinutes(10),MaxResponseContentBufferSize=128*1024};
             client.DefaultRequestHeaders.UserAgent.ParseAdd("PhononSAPI/"+App.Version); return client;
         }
         public static async Task<UpdateInfo> Check() {
+            bool nativeArm=BackendStatus.HasCpuOnlyArmHelper(App.InstallRoot);
             using(var client=Client()) {
                 string json=await client.GetStringAsync("https://api.github.com/repos/"+Repo+"/releases/latest");
                 var release=App.Json.Deserialize<Dictionary<string,object>>(json);
                 string tag=Convert.ToString(release["tag_name"],CultureInfo.InvariantCulture);
                 if(!System.Text.RegularExpressions.Regex.IsMatch(tag,@"^v\d+\.\d+\.\d+$")) throw new InvalidDataException("Invalid release version.");
-                string manifest=await client.GetStringAsync("https://github.com/"+Repo+"/releases/download/"+tag+"/phononSapi-update.json");
+                if(new Version(tag.Substring(1))<=new Version(App.Version))return null;
+                string manifest=await client.GetStringAsync("https://github.com/"+Repo+"/releases/download/"+tag+"/"+ManifestAsset(nativeArm));
                 var info=Verify(manifest);
                 if("v"+info.version!=tag) throw new InvalidDataException("Release version mismatch.");
-                return new Version(info.version)>new Version(App.Version) ? info : null;
+                RequireInstalledArchitecture(info);
+                return info;
             }
         }
         public static async Task<string> Download(UpdateInfo info,CancellationToken cancellation) {
+            RequireInstalledArchitecture(info);
             using(var client=Client()) return await DownloadWithClient(info,cancellation,client);
         }
         internal static async Task<string> DownloadWithClient(UpdateInfo info,CancellationToken cancellation,HttpClient client) {
@@ -519,9 +619,11 @@ namespace PhononSapi {
         readonly Button resetSample=new PreviewButton("Reset Sample","Ctrl+R");
         readonly Button manageVoices=new Button {Text="&Manage Imported Voices...",AutoSize=true};
         readonly Button manageLanguages=new Button {Text="Manage Language Pac&ks...",AutoSize=true};
+        readonly Button readingFallback=new Button {Text="Ad&just reading fallback...",AutoSize=true};
         readonly LanguagePackStore packStore=LanguagePackStore.ForCurrentUser();
         readonly LanguagePackBatch packBatch;
         LanguagePack[] installedPacks=new LanguagePack[0];
+        List<Voice> availableVoices=new List<Voice>();
         bool waitingForPackCancellation;
         bool synchronizingPreview;
         bool refreshingVoices, voiceChangesEnabled;
@@ -537,7 +639,8 @@ namespace PhononSapi {
         readonly ComboBox graphicsAdapter=new ComboBox {DropDownStyle=ComboBoxStyle.DropDownList,Enabled=false};
         readonly ComboBox interval=new ComboBox {DropDownStyle=ComboBoxStyle.DropDownList};
         readonly PackActivityLabel status=new PackActivityLabel {AutoSize=true,Text="Ready"};
-        readonly TextBox backend=new TextBox {ReadOnly=true,Multiline=true,Height=45};
+        readonly TextBox backend=new TextBox {ReadOnly=true,Multiline=true,ScrollBars=ScrollBars.Vertical};
+        readonly Button retryGpu=new Button {Text="&Retry GPU",AccessibleName="Retry GPU",AutoSize=true,Enabled=false};
         int importedCount;
         DiagnosticsDialog diagnosticsWindow;
         readonly Button play=new PreviewButton("Play","Ctrl+T"), stop=new Button {Text="&Stop"}, check=new UpdateCheckButton();
@@ -557,10 +660,11 @@ namespace PhononSapi {
                 else status.Text=message;
             };
             Updater.CleanOldDownloads(Path.Combine(App.Data,"updates"),DateTime.UtcNow);
-            Text="Phonon SAPI "+App.Version; MinimumSize=new Size(640,660); Size=new Size(720,740);
-            var layout=new TableLayoutPanel {Dock=DockStyle.Fill,ColumnCount=2,Padding=new Padding(12),AutoScroll=true};
+            Text="Phonon SAPI "+App.Version; MinimumSize=new Size(540,380); Size=new Size(720,740);
+            var viewport=new Panel {Dock=DockStyle.Fill,AutoScroll=true};
+            var layout=new TableLayoutPanel {Dock=DockStyle.Top,ColumnCount=2,Padding=new Padding(12),AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink};
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize)); layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
-            Controls.Add(layout);
+            viewport.Controls.Add(layout); Controls.Add(viewport);
             var saved=catalogue.FirstOrDefault(v=>v.legacyId==preferences.Voice);if(saved!=null)preferences.Voice=saved.id;
             installedPacks=LanguagePack.All.Where(packStore.Installed).ToArray();
             Add(layout,"",previousLanguage);
@@ -573,6 +677,7 @@ namespace PhononSapi {
             Add(layout,"",playOnVoiceChange);
             Add(layout,"",manageLanguages);
             Add(layout,"",manageVoices);
+            Add(layout,"",readingFallback);
             Add(layout,"Te&xt:",text); text.Height=100;
             Add(layout,"&Rate:",rate); Add(layout,"Pi&tch:",pitch); Add(layout,"V&olume:",volume);
             volumeBoost.Checked=preferences.VolumeBoost;
@@ -588,13 +693,19 @@ namespace PhononSapi {
             rate.Value=preferences.Rate;
             pitch.Value=preferences.Pitch;
             volume.Value=Math.Max(0,Math.Min(100,preferences.Volume));
-            gpu.Checked=preferences.Gpu; Add(layout,"",gpu);
+            gpu.Checked=preferences.Gpu;
+            gpu.Enabled=!BackendStatus.HasCpuOnlyArmHelper(App.Folder);
+            Add(layout,"",gpu);
             Add(layout,"Graphics ada&pter:",graphicsAdapter);
             graphicsAdapter.Items.Add(new GraphicsChoice("","Automatic"));
             if(preferences.GraphicsAdapter.Length>0)graphicsAdapter.Items.Add(new GraphicsChoice(preferences.GraphicsAdapter,"Saved adapter (unavailable)"));
             graphicsAdapter.SelectedIndex=graphicsAdapter.Items.Count-1;
             Add(layout,"Status (&backend and voices):",backend);
             backend.AccessibleName="Status";
+            Action sizeBackend=()=>backend.Height=backend.Font.Height*3+6;
+            backend.FontChanged+=(s,e)=>sizeBackend(); sizeBackend();
+            Add(layout,"",retryGpu);
+            retryGpu.Click+=(s,e)=>RetryGpu();
             var buttons=new FlowLayoutPanel {AutoSize=true,Dock=DockStyle.Fill};
             buttons.Controls.AddRange(new Control[]{play,stop,resetSample}); Add(layout,"",buttons);
             Add(layout,"Update &check:",interval); interval.Items.AddRange(new object[]{"Never","Hourly","Daily"});
@@ -616,7 +727,7 @@ namespace PhononSapi {
             languages.SelectedIndexChanged+=(s,e)=>{if(!refreshingVoices)RefreshVoices();}; RefreshVoices();
             previousLanguage.Click+=(s,e)=>StepLanguage(-1);nextLanguage.Click+=(s,e)=>StepLanguage(1);
             previousVoice.Click+=(s,e)=>StepVoice(-1);nextVoice.Click+=(s,e)=>StepVoice(1);
-            gpu.CheckedChanged+=(s,e)=>{graphicsAdapter.Enabled=gpu.Checked && graphicsAdapter.Items.Count>1;Save();};
+            gpu.CheckedChanged+=(s,e)=>{graphicsAdapter.Enabled=gpu.Checked && graphicsAdapter.Items.Count>1;Save();RefreshBackend();};
             interval.SelectedIndexChanged+=(s,e)=>Save();
             rate.ValueChanged+=(s,e)=>Save(); pitch.ValueChanged+=(s,e)=>Save(); volume.ValueChanged+=(s,e)=>Save();
             volumeBoost.CheckedChanged+=(s,e)=>Save();
@@ -628,6 +739,7 @@ namespace PhononSapi {
             playOnVoiceChange.CheckedChanged+=(s,e)=>Save();
             voiceChangesEnabled=true;
             manageVoices.Click+=(s,e)=>ManageVoices();
+            readingFallback.Click+=(s,e)=>ChooseReadingFallback();
             manageLanguages.Click+=(s,e)=>{
                 ReleaseSpeech();
                 using(var dialog=new ManageLanguagesDialog(packBatch))dialog.ShowDialog(this);
@@ -661,6 +773,11 @@ namespace PhononSapi {
             FormClosing+=(s,e)=>{if(e.Cancel)return;closing.Cancel();timer.Stop();backendTimer.Stop();ReleaseSpeech();Save();if(diagnosticsWindow!=null)diagnosticsWindow.Close();};
             FormClosed+=(s,e)=>{timer.Dispose();backendTimer.Dispose();closing.Dispose();};
         }
+        protected override void OnLoad(EventArgs e) {
+            var work=Screen.FromControl(this).WorkingArea;
+            Size=new Size(Math.Min(Width,work.Width),Math.Min(Height,work.Height));
+            base.OnLoad(e);
+        }
         void ShowStartupUpdateNotice() {
             string notice=RestartUpdate.Notice();
             if(notice.Length==0 || notice==preferences.LastStartupUpdateNotice)return;
@@ -683,10 +800,15 @@ namespace PhononSapi {
         }
         internal static void Add(TableLayoutPanel panel,string label,Control control) {
             int row=panel.RowCount++; panel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            if(label.Length>0) { var name=new Label {Text=label,AutoSize=true,Anchor=AnchorStyles.Left,TabIndex=row*2}; panel.Controls.Add(name,0,row); control.AccessibleName=label.Replace("&","").TrimEnd(':'); }
+            if(label.Length>0) { var name=new Label {Text=label,AutoSize=true,MaximumSize=new Size(160,0),Anchor=AnchorStyles.Left,TabIndex=row*2}; panel.Controls.Add(name,0,row); control.AccessibleName=label.Replace("&","").TrimEnd(':'); }
+            // Keep auto-sized rows from measuring a button at its stretched height.
+            var button=control as Button;
+            if(button!=null) SizeButton(button);
+            if(control is FlowLayoutPanel)foreach(var action in control.Controls.OfType<Button>())SizeButton(action);
             control.TabIndex=row*2+1;
             control.Dock=DockStyle.Fill; control.Margin=new Padding(4,4,4,8); panel.Controls.Add(control,1,row);
         }
+        static void SizeButton(Button button) {button.AutoSize=true;button.AutoSizeMode=AutoSizeMode.GrowAndShrink;}
         async void ConfirmPackShutdown(object sender,FormClosingEventArgs args) {
             if(!packBatch.Busy)return;
             if(args.CloseReason!=CloseReason.UserClosing){packBatch.Cancel();return;}
@@ -736,6 +858,10 @@ namespace PhononSapi {
             available.AddRange(installedPacks.SelectMany(pack=>pack.Voices.OrderBy(voice=>voice).Select(voice=>new Voice {
                 id="pack-"+pack.Code+"-"+voice,name=voice,locale=pack.Locale,language=pack.Code
             })));
+            availableVoices=available;
+            var reading=available.FirstOrDefault(v=>FallbackValue(v)==preferences.ReadingFallback);
+            readingFallback.AccessibleName="Reading fallback: "+(reading==null ?
+                (String.IsNullOrEmpty(preferences.ReadingFallback)?"None":"Unavailable") : reading.ToString());
             if(name!=null && (name.StartsWith("pack-",StringComparison.Ordinal) || ImportedVoices.IsId(name)) &&
                !available.Any(v=>v.id==name)) {
                 var fallback=available.FirstOrDefault(v=>v.name=="Freya");
@@ -758,6 +884,58 @@ namespace PhononSapi {
             if((current==null?null:current.id)!=(selected==null?null:selected.id)) VoiceChanged();
             else FollowPreview();
             RefreshStepButtons();
+        }
+        internal static string FallbackValue(Voice voice) {
+            string locale=voice.locale=="en-GB"?"en-gb":voice.language;
+            string name=ImportedVoices.IsId(voice.id)?voice.id:voice.name;
+            return locale+"\n"+name;
+        }
+        void ChooseReadingFallback() {
+            var choices=availableVoices.Where(v=>v.locale!="en").ToArray();
+            var saved=choices.FirstOrDefault(v=>FallbackValue(v)==preferences.ReadingFallback);
+            using(var dialog=new Form {Text="Reading fallback",StartPosition=FormStartPosition.CenterParent,
+                FormBorderStyle=FormBorderStyle.FixedDialog,MinimizeBox=false,MaximizeBox=false,
+                ShowInTaskbar=false,ClientSize=new Size(445,145)}) {
+                var layout=new TableLayoutPanel {Dock=DockStyle.Fill,ColumnCount=2,Padding=new Padding(8)};
+                layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+                layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+                dialog.Controls.Add(layout);
+                var language=new ComboBox {DropDownStyle=ComboBoxStyle.DropDownList};
+                var voice=new ComboBox {DropDownStyle=ComboBoxStyle.DropDownList};
+                var ok=new Button {Text="&OK",DialogResult=DialogResult.OK};
+                var cancel=new Button {Text="&Cancel",DialogResult=DialogResult.Cancel};
+                Add(layout,"&Language:",language);Add(layout,"&Voice:",voice);
+                var commands=new FlowLayoutPanel {Dock=DockStyle.Fill,AutoSize=true};
+                commands.Controls.AddRange(new Control[]{ok,cancel});Add(layout,"",commands);
+                dialog.AcceptButton=ok;dialog.CancelButton=cancel;
+                Action refresh=()=>{
+                    var selected=language.SelectedItem as LanguageChoice;
+                    voice.Items.Clear();voice.Enabled=selected!=null && selected.Locale!=null;
+                    if(voice.Enabled)voice.Items.AddRange(choices.Where(v=>v.locale==selected.Locale)
+                        .OrderBy(v=>v.name,StringComparer.CurrentCultureIgnoreCase).Cast<object>().ToArray());
+                    if(saved!=null && voice.Items.Contains(saved))voice.SelectedItem=saved;
+                    ok.Enabled=!voice.Enabled || voice.SelectedItem!=null;
+                };
+                voice.SelectedIndexChanged+=(s,e)=>ok.Enabled=!voice.Enabled || voice.SelectedItem!=null;
+                language.SelectedIndexChanged+=(s,e)=>refresh();
+                language.Items.Add("None");
+                language.Items.AddRange(choices.Select(v=>v.locale).Distinct().OrderBy(App.LanguageName)
+                    .Select(locale=>new LanguageChoice {Locale=locale}).Cast<object>().ToArray());
+                language.SelectedIndex=saved==null?0:language.Items.IndexOf(language.Items.Cast<object>()
+                    .OfType<LanguageChoice>().First(v=>v.Locale==saved.locale));
+                dialog.ActiveControl=language;
+                if(dialog.ShowDialog(this)==DialogResult.OK) {
+                    var selected=voice.SelectedItem as Voice;
+                    var previous=preferences.ReadingFallback;
+                    preferences.ReadingFallback=selected==null?"":FallbackValue(selected);
+                    try {App.Save(preferences);RefreshVoices();}
+                    catch(Exception error) {
+                        preferences.ReadingFallback=previous;App.Log(error.Message);
+                        MessageBox.Show(this,"Could not save the reading fallback.","Phonon SAPI",MessageBoxButtons.OK,MessageBoxIcon.Error);
+                    }
+                }
+            }
+            readingFallback.Focus();
         }
         void VoiceChanged() {
             FollowPreview();
@@ -823,10 +1001,22 @@ namespace PhononSapi {
             finally {synchronizingPreview=false;}
         }
         void RefreshBackend() {
+            bool cpuFallback;
+            string engineStatus=BackendStatus.Current(gpu.Enabled && gpu.Checked,out cpuFallback);
             string names=string.Join(", ",installedPacks.Select(pack=>App.LanguageName(pack.Locale)).OrderBy(name=>name));
             string value="Built-in voices: "+catalogue.Count+". Imported voices: "+importedCount+"."+Environment.NewLine+
-                (names.Length==0?"":"Downloaded languages: "+names+"."+Environment.NewLine)+BackendStatus.Current(gpu.Checked);
+                (names.Length==0?"":"Downloaded languages: "+names+"."+Environment.NewLine)+engineStatus;
             if(backend.Text!=value)backend.Text=value;
+            retryGpu.Enabled=gpu.Enabled && gpu.Checked && cpuFallback;
+        }
+        void RetryGpu() {
+            try {
+                BackendStatus.RequestGpuRetry();
+                status.Announce("GPU retry requested. Apps using CPU fallback will try again when they next speak.");
+            } catch(Exception error) {
+                App.Log("Could not request a GPU retry: "+error.Message);
+                status.Announce("Could not request a GPU retry. Current speech has not changed.");
+            }
         }
         void OpenWebsite(string url) {
             try {Process.Start(new ProcessStartInfo(url){UseShellExecute=true});}

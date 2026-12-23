@@ -11,10 +11,12 @@
 #include <string_view>
 #include <vector>
 #include "BookmarkTail.h"
+#include "backend.h"
 #include "SapiImportEnumerator.h"
 #include "graphics.h"
 #include "SapiTrace.h"
 #include "Spelling.h"
+#include "ReadingFallback.h"
 
 using namespace phonon;
 static const CLSID EngineId = {0x5261ca16,0x3c40,0x4ad8,{0x8e,0xc6,0x4d,0x46,0x50,0x48,0x53,0x41}};
@@ -48,9 +50,11 @@ public:
     Handle cancel;
     bool aborted = false;
     bool gpu = true;
+    DWORD gpuRetryGeneration = 0;
     std::wstring adapter;
     ~Child() { stop(); }
     bool running() const { return process.value && WaitForSingleObject(process, 0) == WAIT_TIMEOUT; }
+    bool uses(Backend backend) const { return hasBackend(process, backend); }
     void stop() {
         if (cancel.value) SetEvent(cancel);
         input.reset();
@@ -60,7 +64,7 @@ public:
         }
         output.reset(); cancel.reset(); process.reset(); job.reset();
     }
-    bool start(const std::wstring& root) {
+    bool start(const std::wstring& root, bool readingFallback = false) {
         stop();
         SECURITY_ATTRIBUTES security{sizeof(security),nullptr,TRUE};
         HANDLE childRead = nullptr, parentWrite = nullptr, parentRead = nullptr, childWrite = nullptr;
@@ -90,6 +94,7 @@ public:
         PROCESS_INFORMATION info{};
         std::wstring exe = root + L"\\PhononHost.exe";
         std::wstring command = L"\"" + exe + L"\" " + std::to_wstring(reinterpret_cast<uintptr_t>(cancel.value));
+        if (readingFallback) { command += L" "; command += ReadingFallbackHostFlag; }
         bool created = updated && CreateProcessW(exe.c_str(), command.data(), nullptr, nullptr, TRUE,
             CREATE_NO_WINDOW | CREATE_SUSPENDED | EXTENDED_STARTUPINFO_PRESENT, nullptr, root.c_str(),
             &startup.StartupInfo, &info);
@@ -106,11 +111,12 @@ public:
         if (ResumeThread(thread) == static_cast<DWORD>(-1)) { stop(); return false; }
         return true;
     }
-    bool read(void* buffer, size_t bytes, ISpTTSEngineSite* site) {
+    bool read(void* buffer, size_t bytes, ISpTTSEngineSite* site, ULONGLONG deadline = 0) {
         auto dest = static_cast<char*>(buffer);
         auto progress = GetTickCount64();
         ULONGLONG cancelledAt = 0;
         while (bytes) {
+            if (deadline && GetTickCount64() >= deadline) return false;
             DWORD actions = site->GetActions();
             if (actions & SPVES_SKIP) site->CompleteSkip(0);
             if (actions & SPVES_ABORT) {
@@ -131,6 +137,12 @@ public:
             dest += count; bytes -= count; progress = GetTickCount64();
         }
         return true;
+    }
+    bool receive(Response& frame, std::vector<char>& data, ISpTTSEngineSite* site, ULONGLONG deadline = 0) {
+        if (!read(&frame,sizeof(frame),site,deadline) || frame.magic != Magic || frame.bytes > MaxFrame)
+            return false;
+        data.resize(frame.bytes);
+        return data.empty() || read(data.data(),data.size(),site,deadline);
     }
     bool send(const Request& r, const std::string& text, const std::string& voice, const std::string& language) {
         aborted = false; ResetEvent(cancel);
@@ -157,10 +169,13 @@ class Engine final : public ISpTTSEngine, public ISpObjectWithToken {
     std::atomic<ULONG> refs{1};
     ISpObjectToken* token = nullptr;
     std::unique_ptr<Child> child;
+    std::unique_ptr<Child> readingChild;
+    ReadingVoice readingVoice;
     std::mutex mutex;
     std::wstring voice = L"Maeve", language = L"en";
     bool americanEnglish = false, britishEnglish = false;
-    HRESULT write(ISpTTSEngineSite* site, const void* data, ULONG bytes, ULONGLONG& offset) {
+    DWORD gpuRetryGeneration = 0;
+    HRESULT write(ISpTTSEngineSite* site, const void* data, ULONG bytes, ULONGLONG& offset, Child* active = nullptr) {
         USHORT volume = 100; site->GetVolume(&volume);
         std::vector<short> scaled(bytes / sizeof(short));
         const auto samples = static_cast<const short*>(data);
@@ -168,7 +183,7 @@ class Engine final : public ISpTTSEngine, public ISpObjectWithToken {
             scaled[i] = static_cast<short>(samples[i] * std::min<USHORT>(volume,100) / 100);
         auto pcm = reinterpret_cast<const char*>(scaled.data());
         while (bytes) {
-            if (site->GetActions() & SPVES_ABORT) { if (child) SetEvent(child->cancel); return S_FALSE; }
+            if (site->GetActions() & SPVES_ABORT) { if (active) SetEvent(active->cancel); return S_FALSE; }
             ULONG sent = 0;
             HRESULT hr = site->Write(pcm, bytes, &sent);
             if (FAILED(hr)) return hr;
@@ -178,17 +193,25 @@ class Engine final : public ISpTTSEngine, public ISpObjectWithToken {
         return S_OK;
     }
     HRESULT request(const std::wstring& text, const SPVSTATE& state, ISpTTSEngineSite* site, ULONGLONG& offset,
-        bool compactBookmarkTail=false) {
+        bool compactBookmarkTail=false, bool alternate=false) {
+        auto& active = alternate ? readingChild : child;
         const bool gpu = setting(L"UseGpu", 1) != 0;
         const auto adapter = gpu ? selectedAdapter() : std::wstring{};
-        if (!child) child = acquireChild();
-        if (child->running() && (child->gpu != gpu || child->adapter != adapter)) child->stop();
-        child->gpu = gpu;
-        child->adapter = adapter;
-        if (!child->running() && !child->start(directory(module))) return HRESULT_FROM_WIN32(ERROR_PROCESS_ABORTED);
+        if (!active) active = alternate ? std::make_unique<Child>() : acquireChild();
+        if (active->running() && (active->gpu != gpu || active->adapter != adapter)) active->stop();
+        active->gpu = gpu;
+        active->adapter = adapter;
+        ULONGLONG firstFrameDeadline = 0;
+        if (!active->running()) {
+            active->gpuRetryGeneration = gpuRetryGeneration;
+            if (!active->start(directory(module), alternate)) return HRESULT_FROM_WIN32(ERROR_PROCESS_ABORTED);
+            constexpr ULONGLONG alternateStartupTimeoutMs = 8000;
+            if (alternate) firstFrameDeadline = GetTickCount64() + alternateStartupTimeoutMs;
+        }
         Request request;
-        auto input = utf8(text), speaker = utf8(voice), locale = utf8(language);
-        if (britishEnglish && locale == "en" && (!state.LangID || PRIMARYLANGID(state.LangID) == LANG_ENGLISH))
+        auto input = utf8(text), speaker = utf8(alternate ? readingVoice.name : voice),
+            locale = utf8(alternate ? readingVoice.locale : language);
+        if (!alternate && britishEnglish && locale == "en" && (!state.LangID || PRIMARYLANGID(state.LangID) == LANG_ENGLISH))
             locale = "en-gb";
         long rate = 0;
         site->GetRate(&rate);
@@ -204,32 +227,57 @@ class Engine final : public ISpTTSEngine, public ISpObjectWithToken {
         request.pitch = std::clamp(std::pow(2.f, state.PitchAdj.MiddleAdj / 12.f), .5f, 2.f);
         request.volume = std::clamp(state.Volume / 100.f,0.f,1.f);
         request.gpu = gpu;
-        if (!valid(request) || !child->send(request,input,speaker,locale)) { child->stop(); return E_FAIL; }
+        if (!valid(request)) { active->stop(); return E_FAIL; }
+        Response frame{};
+        std::vector<char> data;
+        bool firstFrameReady = false;
+        if (gpu && active->gpuRetryGeneration != gpuRetryGeneration) {
+            active->gpuRetryGeneration = gpuRetryGeneration;
+            if (active->uses(Backend::CpuFallback)) {
+                // Keep the working CPU helper until the replacement proves it can speak.
+                constexpr ULONGLONG gpuRetryTimeoutMs = 5000;
+                auto replacement = std::make_unique<Child>();
+                replacement->adapter = adapter;
+                replacement->gpuRetryGeneration = gpuRetryGeneration;
+                const auto deadline = GetTickCount64() + gpuRetryTimeoutMs;
+                if (replacement->start(directory(module), alternate) && replacement->send(request,input,speaker,locale) &&
+                    replacement->receive(frame,data,site,deadline) && !replacement->aborted &&
+                    ((frame.type == Frame::Audio && frame.bytes && frame.bytes % 2 == 0) ||
+                     (frame.type == Frame::Done && frame.bytes == 0)) &&
+                    replacement->uses(Backend::Vulkan)) {
+                    firstFrameReady = true;
+                    active.swap(replacement);
+                } else if (replacement->aborted || (site->GetActions() & SPVES_ABORT)) {
+                    return S_FALSE;
+                }
+            }
+        }
+        if (!firstFrameReady && !active->send(request,input,speaker,locale)) { active->stop(); return E_FAIL; }
         std::optional<BookmarkTail> tail;
         if (compactBookmarkTail) tail.emplace(state.Volume);
         auto emit=[&](const short* audio,size_t count) {
-            return write(site,audio,static_cast<ULONG>(count*sizeof(short)),offset);
+            return write(site,audio,static_cast<ULONG>(count*sizeof(short)),offset,active.get());
         };
         bool failed = false;
         while (true) {
-            Response frame;
-            if (!child->read(&frame,sizeof(frame),site) || frame.magic != Magic || frame.bytes > MaxFrame) {
-                child->stop(); return E_FAIL;
+            if (!firstFrameReady && !active->receive(frame,data,site,firstFrameDeadline)) {
+                const bool cancelled = active->aborted;
+                active->stop(); return cancelled ? S_FALSE : E_FAIL;
             }
-            std::vector<char> data(frame.bytes);
-            if (frame.bytes && !child->read(data.data(),data.size(),site)) { child->stop(); return E_FAIL; }
+            firstFrameDeadline = 0;
+            firstFrameReady = false;
             if (frame.type == Frame::Done) {
-                if (frame.bytes) { child->stop(); return E_FAIL; }
-                if (failed) { child->stop(); return E_FAIL; }
-                if (child->aborted) return S_FALSE;
+                if (frame.bytes) { active->stop(); return E_FAIL; }
+                if (failed) { active->stop(); return E_FAIL; }
+                if (active->aborted) return S_FALSE;
                 return tail ? tail->finish(emit) : S_OK;
             }
             if (frame.type == Frame::Error) { failed = true; continue; }
-            if (frame.type != Frame::Audio || frame.bytes % 2) { child->stop(); return E_FAIL; }
-            if (!child->aborted && !failed) {
+            if (frame.type != Frame::Audio || frame.bytes % 2) { active->stop(); return E_FAIL; }
+            if (!active->aborted && !failed) {
                 HRESULT hr = tail ? tail->push(reinterpret_cast<const short*>(data.data()),frame.bytes/sizeof(short),emit) :
-                    write(site,data.data(),frame.bytes,offset);
-                if (FAILED(hr)) { child->stop(); return hr; }
+                    write(site,data.data(),frame.bytes,offset,active.get());
+                if (FAILED(hr)) { active->stop(); return hr; }
             }
         }
     }
@@ -287,9 +335,24 @@ public:
             return E_INVALIDARG;
         std::lock_guard<std::mutex> lock(mutex);
         traceSpeak(fragment);
+        gpuRetryGeneration = setting(GpuRetrySetting);
         const bool smoothSayAll=setting(L"SmoothSayAll")==1;
         ULONGLONG offset = 0;
         try {
+            auto selected = configuredReadingVoice();
+            if (!(selected == readingVoice)) { readingChild.reset(); readingVoice = std::move(selected); }
+            bool alternateAvailable = !readingVoice.locale.empty() && readingLanguage(readingVoice.locale) != readingLanguage(language);
+            if (alternateAvailable) {
+                if (const auto* pack = publishedPack(utf8(readingVoice.locale)))
+                    alternateAvailable = !installedPackPath(localAppData(), *pack).empty();
+                if (alternateAvailable && importedVoiceId(utf8(readingVoice.name))) {
+                    const auto imported = readImportMetadata(voiceStorage(), readingVoice.name + L".voice");
+                    alternateAvailable = imported && imported->locale.native == readingLanguage(readingVoice.locale) &&
+                        (readingLanguage(readingVoice.locale) != L"en" ||
+                         (imported->locale.code == "en-GB") == (readingVoice.locale == L"en-gb"));
+                }
+            }
+            if (!alternateAvailable) readingChild.reset();
             const bool singleFragment = fragment && !fragment->pNext;
             for (; fragment; fragment = fragment->pNext) {
                 if (site->GetActions() & SPVES_ABORT) return S_OK;
@@ -315,38 +378,58 @@ public:
                     continue;
                 }
                 if (!fragment->pTextStart || !fragment->ulTextLen || fragment->State.eAction == SPVA_ParseUnknownTag) continue;
-                std::wstring text(fragment->pTextStart,fragment->ulTextLen);
-                if (fragment->State.eAction == SPVA_SpellOut) {
-                    for (size_t position = 0; position < text.size();) {
-                        size_t length = 1;
-                        if (position + 1 < text.size() && ((text[position] >= 0xd800 && text[position] <= 0xdbff) ||
-                            isHamzaAboveAlif(std::wstring_view(text).substr(position,2),language))) length = 2;
-                        HRESULT hr = request(spellingPrompt(std::wstring_view(text).substr(position,length),language,americanEnglish),
-                                             fragment->State,site,offset);
+                std::wstring_view text(fragment->pTextStart,fragment->ulTextLen);
+                const auto runs = readingRuns(text, language, alternateAvailable ? readingVoice.locale : L"", fragment->State.LangID);
+                for (const auto& run : runs) {
+                    const auto render = [&](std::wstring_view input, bool spell, bool compactTail) {
+                        auto prompt = [&](bool alternate) -> std::wstring {
+                            const auto& speechLanguage = alternate ? readingVoice.locale : language;
+                            const auto base = readingLanguage(speechLanguage);
+                            if (spell) return spellingPrompt(input, base, alternate ? speechLanguage == L"en" : americanEnglish);
+                            if (singleFragment && input.size() == text.size()) {
+                                if (auto name = isolatedArabicPrompt(input, base); !name.empty()) return std::wstring(name);
+                            }
+                            return expandControl(std::wstring(input), base);
+                        };
+                        if (run.fallback && alternateAvailable) {
+                            const auto before = offset;
+                            const auto hr = request(prompt(true), fragment->State, site, offset, compactTail, true);
+                            if (!FAILED(hr)) return hr;
+                            alternateAvailable = false;
+                            if (site->GetActions() & SPVES_ABORT) return S_FALSE;
+                            if (offset != before) return S_OK; // Do not repeat partially delivered text.
+                        }
+                        return request(prompt(false), fragment->State, site, offset, compactTail);
+                    };
+                    const auto segment = run.text;
+                    if (fragment->State.eAction == SPVA_SpellOut) {
+                        for (size_t position = 0; position < segment.size();) {
+                            size_t length = 1;
+                            if (position + 1 < segment.size() && ((segment[position] >= 0xd800 && segment[position] <= 0xdbff) ||
+                                isHamzaAboveAlif(segment.substr(position,2),run.fallback ? readingVoice.locale : language))) length = 2;
+                            HRESULT hr = render(segment.substr(position,length),true,false);
+                            if (hr != S_OK) return FAILED(hr) ? hr : S_OK;
+                            position += length;
+                        }
+                        continue;
+                    }
+                    for (size_t start = 0; start < segment.size();) {
+                        size_t end = std::min(start + 3000,segment.size());
+                        if (end < segment.size()) {
+                            size_t split = segment.find_last_of(L".!?;\n ",end - 1);
+                            if (split != segment.npos && split > start) end = split + 1;
+                            if (end && segment[end-1] >= 0xd800 && segment[end-1] <= 0xdbff) --end;
+                        }
+                        const bool compactTail=smoothSayAll && runs.size()==1 && start==0 && end==segment.size() &&
+                            followedByBookmarkedWord(fragment,text);
+                        HRESULT hr = render(segment.substr(start,end-start),false,compactTail);
                         if (hr != S_OK) return FAILED(hr) ? hr : S_OK;
-                        position += length;
+                        start = end;
                     }
-                    continue;
-                }
-                if (singleFragment) {
-                    if (auto name = isolatedArabicPrompt(text,language); !name.empty()) text.assign(name);
-                }
-                for (size_t start = 0; start < text.size();) {
-                    size_t end = std::min(start + 3000,text.size());
-                    if (end < text.size()) {
-                        size_t split = text.find_last_of(L".!?;\n ",end - 1);
-                        if (split != text.npos && split > start) end = split + 1;
-                        if (end && text[end-1] >= 0xd800 && text[end-1] <= 0xdbff) --end;
-                    }
-                    const bool compactTail=smoothSayAll && start==0 && end==text.size() &&
-                        followedByBookmarkedWord(fragment,text);
-                    HRESULT hr = request(expandControl(text.substr(start,end-start),language),fragment->State,site,offset,compactTail);
-                    if (hr != S_OK) return FAILED(hr) ? hr : S_OK;
-                    start = end;
                 }
             }
             return S_OK;
-        } catch (...) { if (child) child->stop(); return E_FAIL; }
+        } catch (...) { if (child) child->stop(); readingChild.reset(); return E_FAIL; }
     }
 };
 

@@ -25,7 +25,18 @@
     <ui:WixUI Id="WixUI_FeatureTree" />
     <WixVariable Id="WixUILicenseRtf" Value="$(sys.SOURCEFILEDIR)LicenseNotice.rtf" />
     <StandardDirectory Id="ProgramFiles64Folder">
-      <Directory Id="INSTALLFOLDER" Name="PhononSAPI" />
+      <Directory Id="INSTALLFOLDER" Name="PhononSAPI">
+        <Component Id="VoiceFileOpenWith" Guid="2B135679-A385-43B3-8589-C82C7CB8714B" Bitness="always64">
+          <RegistryValue Root="$(var.RegistryRoot)" Key="$(var.RegistryPrefix64)Software\Classes\.safetensors\OpenWithProgids"
+                         Name="Onj.PhononSAPI.Voice" Type="string" Value="" KeyPath="yes" />
+          <RegistryValue Root="$(var.RegistryRoot)" Key="$(var.RegistryPrefix64)Software\Classes\Onj.PhononSAPI.Voice"
+                         Type="string" Value="Phonon SAPI voice" />
+          <RegistryValue Root="$(var.RegistryRoot)" Key="$(var.RegistryPrefix64)Software\Classes\Onj.PhononSAPI.Voice"
+                         Name="AllowSilentDefaultTakeOver" Type="string" Value="" />
+          <RegistryValue Root="$(var.RegistryRoot)" Key="$(var.RegistryPrefix64)Software\Classes\Onj.PhononSAPI.Voice\shell\open\command"
+                         Type="string" Value="&quot;[#file_1f717c352e42b9f1]&quot; --import-voice &quot;%1&quot;" />
+        </Component>
+      </Directory>
     </StandardDirectory>
     <StandardDirectory Id="CommonFiles64Folder">
         <Directory Id="MaintenanceRoot" Name="PhononSAPIInstaller">
@@ -81,6 +92,7 @@
       <ComponentGroupRef Id="Payload" />
       <ComponentGroupRef Id="VoiceRegistration" />
       <ComponentRef Id="MaintenancePackage" />
+      <ComponentRef Id="VoiceFileOpenWith" />
     </Feature>
     <Feature Id="DesktopShortcut" Title="Desktop shortcut"
              Description="Add a shortcut to Phonon SAPI settings on the desktop." Level="2">

@@ -14,6 +14,7 @@ using System.Windows.Forms;
 
 namespace PhononSapi {
     internal sealed class ImportedVoices {
+        internal const string OpenFileOption="--import-voice";
         const int MaxBytes=4*1024*1024, MaxMetadata=512, MaxVoices=64, MaxName=80;
         const string Format="PhononImport/1";
         static readonly UTF8Encoding Utf8=new UTF8Encoding(false,true);
@@ -206,13 +207,11 @@ namespace PhononSapi {
             using(var picker=new OpenFileDialog {Title="Choose a Phonon voice file",Filter="Phonon voice files (*.safetensors)|*.safetensors",CheckFileExists=true,RestoreDirectory=true}) {
                 if(picker.ShowDialog(this)!=DialogResult.OK)return;
                 try {
-                    var bytes=ImportedVoices.ReadSource(picker.FileName);
-                    using(var details=new ImportVoiceDialog(store.Host,bytes,Path.GetFileNameWithoutExtension(picker.FileName),null,store.AvailableLocales())) {
-                        if(details.ShowDialog(this)!=DialogResult.OK)return;
-                        LastAdded=store.Add(bytes,details.VoiceName,details.Locale);
-                        LastAddedLocale=details.Locale;Changed=true;
-                        RefreshList(LastAdded,0);FocusListOrAdd();
-                    }
+                    string locale;
+                    string id=ImportVoiceDialog.ImportFile(store,picker.FileName,this,out locale);
+                    if(id==null)return;
+                    LastAdded=id;LastAddedLocale=locale;Changed=true;
+                    RefreshList(LastAdded,0);FocusListOrAdd();
                 } catch(Exception error) {ShowError(error);}
             }
         }
@@ -254,6 +253,17 @@ namespace PhononSapi {
         MemoryStream audio;
         internal string VoiceName {get {return name.Text;}}
         internal string Locale {get {var choice=language.SelectedItem as LanguageChoice;return choice==null?null:choice.Locale;}}
+        internal static string ImportFile(ImportedVoices store,string path,IWin32Window owner,out string locale) {
+            locale=null;
+            var bytes=ImportedVoices.ReadSource(path);
+            using(var details=new ImportVoiceDialog(store.Host,bytes,Path.GetFileNameWithoutExtension(path),null,store.AvailableLocales())) {
+                if(owner==null)details.StartPosition=FormStartPosition.CenterScreen;
+                var choice=owner==null?details.ShowDialog():details.ShowDialog(owner);
+                if(choice!=DialogResult.OK)return null;
+                locale=details.Locale;
+                return store.Add(bytes,details.VoiceName,locale);
+            }
+        }
         internal ImportVoiceDialog(string host,byte[] bytes,string voiceName,string locale,IEnumerable<string> locales=null) {
             Text=locale==null?"Import Phonon Voice":"Change Language: "+voiceName;StartPosition=FormStartPosition.CenterParent;
             FormBorderStyle=FormBorderStyle.FixedDialog;MaximizeBox=false;MinimizeBox=false;

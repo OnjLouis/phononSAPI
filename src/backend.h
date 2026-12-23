@@ -14,6 +14,24 @@ struct BackendInfo {
     wchar_t adapterName[128];
 };
 static_assert(offsetof(BackendInfo, adapterName) == 24);
+
+inline bool hasBackend(HANDLE process, Backend backend) {
+    FILETIME created{}, exited{}, kernel{}, user{};
+    const auto pid = GetProcessId(process);
+    if (!pid || !GetProcessTimes(process, &created, &exited, &kernel, &user)) return false;
+    const auto name = L"Local\\PhononSAPI.Backend." + std::to_wstring(pid);
+    Handle mapping(OpenFileMappingW(FILE_MAP_READ, FALSE, name.c_str()));
+    if (!mapping.value) return false;
+    const auto view = static_cast<const BackendInfo*>(
+        MapViewOfFile(mapping, FILE_MAP_READ, 0, 0, offsetof(BackendInfo, adapterName)));
+    if (!view) return false;
+    const auto started = (static_cast<uint64_t>(created.dwHighDateTime) << 32) | created.dwLowDateTime;
+    const bool matches = view->magic == BackendMagic && (view->version == 1 || view->version == 2) &&
+        view->processStarted == started && view->reserved == 0 && view->state == static_cast<LONG>(backend);
+    UnmapViewOfFile(view);
+    return matches;
+}
+
 class BackendPublisher {
     Handle mapping;
     BackendInfo* view = nullptr;

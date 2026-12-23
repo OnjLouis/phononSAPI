@@ -5,6 +5,7 @@
 
 namespace phonon {
 constexpr wchar_t SettingsKey[] = L"Software\\Onj\\PhononSAPI";
+constexpr wchar_t GpuRetrySetting[] = L"GpuRetryGeneration";
 using AdapterId = std::array<uint8_t, 16>;
 
 inline DWORD setting(const wchar_t* name, DWORD initial = 0) {

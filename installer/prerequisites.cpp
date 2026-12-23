@@ -96,7 +96,15 @@ std::wstring blockersMessage(const std::vector<RM_PROCESS_INFO>& users) {
 }
 extern "C" __declspec(dllexport) UINT __stdcall CheckPhononUsage(MSIHANDLE install) {
     try {
+#ifdef PHONON_ARM_CPU_ONLY
+        using MachineQuery = BOOL (WINAPI*)(HANDLE, USHORT*, USHORT*);
+        auto query = reinterpret_cast<MachineQuery>(GetProcAddress(GetModuleHandleW(L"kernel32.dll"),"IsWow64Process2"));
+        USHORT process = 0, machine = 0;
+        if (!query || !query(GetCurrentProcess(), &process, &machine) || machine != IMAGE_FILE_MACHINE_ARM64)
+            return fail(install,L"This Phonon SAPI installer is for Windows on ARM64.");
+#else
         if (!IsProcessorFeaturePresent(Avx2Feature)) return fail(install,L"Phonon SAPI requires an AVX2-capable processor.");
+#endif
         DWORD release = 0, bytes = sizeof(release);
         if (RegGetValueW(HKEY_LOCAL_MACHINE,L"SOFTWARE\\Microsoft\\NET Framework Setup\\NDP\\v4\\Full",L"Release",
             RRF_RT_REG_DWORD | RRF_SUBKEY_WOW6464KEY,nullptr,&release,&bytes) != ERROR_SUCCESS || release < Net48Release)
@@ -106,7 +114,8 @@ extern "C" __declspec(dllexport) UINT __stdcall CheckPhononUsage(MSIHANDLE insta
         if (folder.back()!=L'\\') folder+=L'\\';
         if (!ownedRegistration(install,folder)) return fail(install,L"Another installation owns the Phonon speech identifiers. No changes were made.");
         std::vector<std::wstring> paths;
-        for (auto name : {L"PhononSAPI.exe",L"PhononHost.exe",L"PhononSAPI32.dll",L"PhononSAPI64.dll",L"runtime\\ptts_ffi.dll",L"runtime\\libunwind.dll"})
+        for (auto name : {L"PhononSAPI.exe",L"PhononHost.exe",L"PhononSAPI32.dll",L"PhononSAPI64.dll",
+                          L"PhononSapiNative.dll",L"PhononSapiX64.dll",L"runtime\\ptts_ffi.dll",L"runtime\\libunwind.dll"})
             if (GetFileAttributesW((folder+name).c_str())!=INVALID_FILE_ATTRIBUTES) paths.push_back(folder+name);
         std::vector<LPCWSTR> names; for (const auto& path:paths) names.push_back(path.c_str());
         if (names.empty()) return ERROR_SUCCESS;

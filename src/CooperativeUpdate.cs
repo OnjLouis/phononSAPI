@@ -63,6 +63,7 @@ namespace PhononSapi {
                 WaitForSettingsExit(parent,birth);
                 manifest=Path.Combine(App.Folder,Manifest);
                 var update=Updater.Verify(ReadManifest(manifest));
+                Updater.RequireInstalledArchitecture(update);
                 if(new Version(update.version)<=WindowsInstaller.InstalledVersion())throw new IOException("This update is no longer newer than the installed version.");
                 package=Path.Combine(App.Folder,"Phonon-SAPI-"+update.version+".msi");
                 if((File.GetAttributes(package)&FileAttributes.ReparsePoint)!=0)throw new IOException("The update package is redirected.");
@@ -70,6 +71,7 @@ namespace PhononSapi {
                 bool atRestart=false;
                 int exitCode=InstallWithRetry(finished=>{
                     VerifyFolder(App.Folder);
+                    Updater.RequireInstalledArchitecture(update);
                     if(new Version(update.version)<=WindowsInstaller.InstalledVersion() ||
                        (File.GetAttributes(package)&FileAttributes.ReparsePoint)!=0)
                         throw new InvalidDataException("The update is no longer applicable.");

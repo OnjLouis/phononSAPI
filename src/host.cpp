@@ -13,6 +13,7 @@
 #include "LanguagePackPaths.h"
 #include "pause_length.h"
 #include "VolumeBoost.h"
+#include "ReadingFallback.h"
 
 using namespace phonon;
 static void log(const std::string& message) noexcept {
@@ -46,9 +47,9 @@ struct Native {
     HMODULE library = nullptr;
     void* engine = nullptr;
     void* (*create)(const char*, uint32_t, const char*);
-    void* (*createVulkan)(const char*, const char*, const uint8_t*);
-    bool (*adapters)(AdapterCallback, void*);
-    const char* (*gpuName)(const void*);
+    void* (*createVulkan)(const char*, const char*, const uint8_t*) = nullptr;
+    bool (*adapters)(AdapterCallback, void*) = nullptr;
+    const char* (*gpuName)(const void*) = nullptr;
     bool (*temperature)(void*, float);
     bool (*speak)(void*, const char*, Callback, void*, Result*);
     bool (*voice)(void*, const char*);
@@ -71,22 +72,28 @@ struct Native {
             LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
         if (!library) throw std::runtime_error("Cannot load Phonon runtime");
         symbol(create,"ptts_new"); symbol(speak,"ptts_speak"); symbol(voice,"ptts_set_voice");
+#ifndef PHONON_ARM_CPU_ONLY
         symbol(createVulkan,"ptts_new_vulkan"); symbol(adapters,"ptts_vulkan_adapters");
-        symbol(gpuName,"ptts_vulkan_name"); symbol(temperature,"ptts_set_temperature");
+        symbol(gpuName,"ptts_vulkan_name");
+#endif
+        symbol(temperature,"ptts_set_temperature");
         symbol(importVoice,"ptts_set_imported_voice");
         symbol(language,"ptts_set_language"); symbol(free,"ptts_free"); symbol(error,"ptts_last_error");
     }
-    bool selectVoice(const std::string& id) {
+    bool selectVoice(const std::string& id, bool requireExact = false) {
         if (id.rfind("imported-", 0) == 0) {
             if (selectImportedVoice(engine, id, activeImport, importVoice)) return true;
             activeImport.clear();
-            return voice(engine, "Freya");
+            return !requireExact && voice(engine, "Freya");
         }
         activeImport.clear();
         return voice(engine, id.c_str());
     }
     void open(bool gpu, const std::wstring& path, const char* locale) {
+#ifndef PHONON_ARM_CPU_ONLY
         if (!IsProcessorFeaturePresent(40)) throw std::runtime_error("An AVX2-capable processor is required");
+#endif
+        gpu = gpu && createVulkan;
         if (engine && loadedModel == path) return;
         if (engine) { free(engine); engine = nullptr; }
         activeImport.clear();
@@ -123,7 +130,7 @@ struct Native {
 
     void open(bool gpu) { open(gpu, directory() + L"\\model", "en"); }
 
-    void prepareVoice(bool gpu, std::string& locale, std::string& voiceName) {
+    void prepareVoice(bool gpu, std::string& locale, std::string& voiceName, bool requireExact) {
         const auto* pack = publishedPack(locale);
         if (!pack) { open(gpu); return; }
 
@@ -132,6 +139,7 @@ struct Native {
             open(gpu, path, locale.c_str());
             return;
         }
+        if (requireExact) throw std::runtime_error("The reading fallback language is unavailable");
         // A stale voice token can survive in a client after a shared pack is removed.
         open(gpu);
         locale = "en";
@@ -198,6 +206,7 @@ static int listAdapters() {
     std::unique_ptr<std::remove_pointer_t<HMODULE>, decltype(&FreeLibrary)> owner(vulkan, FreeLibrary);
     Native native;
     native.load();
+    if (!native.adapters) return 0;
     struct Output { HANDLE pipe; unsigned count = 0; bool failed = false; } output{GetStdHandle(STD_OUTPUT_HANDLE)};
     auto visit = [](const uint8_t* id, const char* name, void* opaque) {
         auto& out = *static_cast<Output*>(opaque);
@@ -254,7 +263,8 @@ static int preview() {
 }
 
 int wmain(int argc, wchar_t** argv) {
-    if (argc != 2) return 2;
+    const bool readingFallback = argc == 3 && argv[2] == ReadingFallbackHostFlag;
+    if (argc != 2 && !readingFallback) return 2;
     if (std::wstring(argv[1]) == L"--graphics-adapters") {
         try { return listAdapters(); }
         catch (...) { return 3; }
@@ -289,8 +299,8 @@ int wmain(int argc, wchar_t** argv) {
                 continue;
             }
             try {
-                native.prepareVoice(request.gpu != 0, language, voice);
-                if (!native.selectVoice(voice) || !native.language(native.engine, language.c_str()))
+                native.prepareVoice(request.gpu != 0, language, voice, readingFallback);
+                if (!native.selectVoice(voice, readingFallback) || !native.language(native.engine, language.c_str()))
                     throw std::runtime_error("The requested voice or language is unavailable");
                 if (!native.temperature(native.engine, voiceTemperature()))
                     throw std::runtime_error("Cannot set voice variation");
