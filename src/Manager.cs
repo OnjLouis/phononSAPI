@@ -57,7 +57,7 @@ namespace PhononSapi {
         public string ReadingFallback = "";
     }
     public static class App {
-        public const string Version = "2.0.12";
+        public const string Version = "2.0.13";
         internal const string UpgradeCode = "{7688E43D-5355-50FC-AFF3-541E76F34049}";
         internal const string SoftwareUrl = "https://onj.me/software";
         internal const string DonationUrl = "https://onj.me/donate";

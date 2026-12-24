@@ -22,6 +22,9 @@ After the English rules, apply `ptts-upstream-english-482.patch` followed by
 `ptts-upstream-english-482-order.patch`. These match the NVDA backport of
 [Gradium PR 482](https://github.com/gradium-ai/xn-ptts/pull/482)
 (MIT OR Apache-2.0), with local cardinal ordering preserved.
+Apply `ptts-upstream-english-487-489.patch` and then
+`ptts-desktop-notation.patch` for the English reading changes in 2.0.13.
+Run the contextual reading and sterling tests before packaging both CPUs.
 The existing UK English SAPI tokens select the regional normalization
 profile, including contextual cardinals and British thousands. No voice
 token changes are needed.

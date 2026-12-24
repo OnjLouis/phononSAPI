@@ -233,7 +233,8 @@ namespace PhononSapi {
                 string manual=File.ReadAllText(Path.Combine(folder,"Manual.html"));
                 foreach(string url in new[]{"https://github.com/OnjLouis/phononSAPI/releases/latest", "https://github.com/OnjLouis/phononNVDA", "https://github.com/OnjLouis/phononMac/releases/latest", "https://onj.me/software", "https://onj.me/donate"})Assert(manual.Contains("href=\""+url+"\""));
                 Assert(!manual.Contains("testing candidate") && !manual.Contains("0.1.0") && !manual.Contains("0.1.1"));
-                Assert(System.Text.RegularExpressions.Regex.Matches(manual,@"\bNVDA\b").Count==1);
+                Assert(manual.Contains("add-on for NVDA has a separate voice library."));
+                Assert(System.Text.RegularExpressions.Regex.Matches(manual,@"\bNVDA\b").Count==2);
                 Assert(manual.Split(new[]{"<h2>Credits And Licences</h2>"},StringSplitOptions.None).Length==2);
             });
             Console.WriteLine("Usability regressions failed: "+failures);return failures==0?0:1;

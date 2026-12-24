@@ -18,6 +18,13 @@ here. Gradium makes the speech models and decides what to add to them.
 
 ## Changelog
 
+### 2.0.13
+
+- English voices distinguish scores from times, read fractions in context and
+  expand compact durations such as `1m 39s`.
+- Clearer dates, battery and energy units, chapter numbers and long identifiers.
+  A bare slash pair can still be a date. Hyphens in addresses and options are preserved.
+
 ### 2.0.12
 
 - A native ARM64 edition uses the ARM CPU for speech even in emulated x64
