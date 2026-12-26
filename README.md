@@ -18,6 +18,16 @@ here. Gradium makes the speech models and decides what to add to them.
 
 ## Changelog
 
+### 2.0.14
+
+- Improved Arabic letter names and vowel marks, and French numbers, dates and abbreviations.
+
+- App language changes the settings window, voice and language managers and quick Help independently of the speech voice. System default follows Windows. The full manual is in English.
+- All ten downloadable languages now read emoji names, including flags and joined emoji.
+
+- Treble gain adjusts high frequencies for all voices and imported voice previews.
+  Choose 0 dB (unchanged), +3 dB or +6 dB. Changes apply to the next speech request.
+
 ### 2.0.13
 
 - English voices distinguish scores from times, read fractions in context and

@@ -55,6 +55,11 @@ namespace PhononSapi {
                 return 0;
             }
             Assert(App.ParsePreferences("{}").PauseLength==0);
+            Assert(App.ParsePreferences("{}").TrebleGain==0);
+            Assert(App.ParsePreferences("{\"TrebleGain\":4}").TrebleGain==0);
+            Assert(App.ParsePreferences("{\"TrebleGain\":-3}").TrebleGain==0);
+            foreach(int gain in new[]{0,3,6})
+                Assert(App.ParsePreferences(App.Json.Serialize(new Preferences{TrebleGain=gain})).TrebleGain==gain);
             Assert(App.ParsePreferences("{}").VoiceVariation==0);
             Assert(App.ParsePreferences("{}").GraphicsAdapter=="");
             Assert(App.ParsePreferences("{\"VoiceVariation\":-1,\"GraphicsAdapter\":\"invalid\"}").VoiceVariation==0);

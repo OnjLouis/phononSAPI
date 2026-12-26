@@ -165,12 +165,13 @@ namespace PhononSapi {
 
         internal ManageImportedVoicesDialog(ImportedVoices store,string selected) {
             this.store=store;
-            Text="Manage Imported Voices";StartPosition=FormStartPosition.CenterParent;
+            Text=InterfaceText.Get("Manage Imported Voices");StartPosition=FormStartPosition.CenterParent;
             FormBorderStyle=FormBorderStyle.FixedDialog;MaximizeBox=false;MinimizeBox=false;
             ClientSize=new Size(530,285);
             var layout=new TableLayoutPanel {Dock=DockStyle.Fill,ColumnCount=2,Padding=new Padding(10)};
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
             Controls.Add(layout);
+            InterfaceText.Apply(this);
             MainForm.Add(layout,"&Imported voices:",voices);
             voices.FormattingEnabled=true;
             voices.Format+=(sender,args)=>{
@@ -181,6 +182,7 @@ namespace PhononSapi {
             var done=new Button {Text="&Done",DialogResult=DialogResult.OK,AutoSize=true,TabIndex=3};
             var actions=new FlowLayoutPanel {AutoSize=true,Dock=DockStyle.Fill};
             actions.Controls.AddRange(new Control[]{add,edit,remove,done});MainForm.Add(layout,"",actions);
+            InterfaceText.Apply(this);
             CancelButton=done;
             voices.SelectedIndexChanged+=(s,e)=>edit.Enabled=remove.Enabled=voices.SelectedItem!=null;
             add.Click+=(s,e)=>AddVoice(); edit.Click+=(s,e)=>EditLanguage(); remove.Click+=(s,e)=>RemoveVoice();
@@ -265,15 +267,16 @@ namespace PhononSapi {
             }
         }
         internal ImportVoiceDialog(string host,byte[] bytes,string voiceName,string locale,IEnumerable<string> locales=null) {
-            Text=locale==null?"Import Phonon Voice":"Change Language: "+voiceName;StartPosition=FormStartPosition.CenterParent;
+            Text=locale==null?InterfaceText.Get("Import"):InterfaceText.Format("Change Language: {0}",voiceName);StartPosition=FormStartPosition.CenterParent;
             FormBorderStyle=FormBorderStyle.FixedDialog;MaximizeBox=false;MinimizeBox=false;
             ClientSize=new Size(510,180);
             var layout=new TableLayoutPanel {Dock=DockStyle.Fill,ColumnCount=2,Padding=new Padding(10)};
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
             Controls.Add(layout);
+            InterfaceText.Apply(this);
             if(locale==null)MainForm.Add(layout,"&Voice name:",name);
             MainForm.Add(layout,"Spoken &language:",language);
-            language.Items.Add("Choose a language");
+            language.Items.Add(InterfaceText.Get("Choose a language"));
             foreach(var item in (locales??ImportedVoices.Locales).OrderBy(item=>new LanguageChoice{Locale=item}.ToString()))
                 language.Items.Add(new LanguageChoice{Locale=item});
             language.SelectedItem=language.Items.OfType<LanguageChoice>().FirstOrDefault(item=>item.Locale==locale);
@@ -316,7 +319,7 @@ namespace PhononSapi {
                 } catch(Exception) {
                     if(sequence!=previewSequence || IsDisposed)return;
                     StopPreview();
-                    MessageBox.Show(this,"Phonon could not preview this voice.","Phonon Voices",MessageBoxButtons.OK,MessageBoxIcon.Error);
+                    MessageBox.Show(this,InterfaceText.Get("Phonon could not preview this voice."),"Phonon Voices",MessageBoxButtons.OK,MessageBoxIcon.Error);
                 }
             }
         }

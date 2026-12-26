@@ -91,9 +91,9 @@ namespace PhononSapi {
         readonly System.Windows.Forms.Timer timer=new System.Windows.Forms.Timer {Interval=700};
         public ManageLanguagesDialog(LanguagePackBatch batch) {
             this.batch=batch;
-            Text="Manage Languages";StartPosition=FormStartPosition.CenterParent;AutoSize=true;AutoSizeMode=AutoSizeMode.GrowAndShrink;
+            Text=InterfaceText.Get("Manage Languages");StartPosition=FormStartPosition.CenterParent;AutoSize=true;AutoSizeMode=AutoSizeMode.GrowAndShrink;
             var layout=new FlowLayoutPanel {FlowDirection=FlowDirection.TopDown,AutoSize=true,WrapContents=false,Padding=new Padding(12)};
-            packs.Columns.Add("Language",180);packs.Columns.Add("Download size",105);packs.Columns.Add("Status",385);
+            packs.Columns.Add(InterfaceText.Get("Language"),180);packs.Columns.Add(InterfaceText.Get("Download size"),105);packs.Columns.Add(InterfaceText.Get("Status"),385);
             foreach(var item in LanguagePack.All.OrderByDescending(batch.IsInstalled).ThenBy(LanguageName)) {
                 var row=new ListViewItem(LanguageName(item)) {Tag=item};
                 row.SubItems.Add((item.Size/1000000.0).ToString("0.0",CultureInfo.CurrentCulture)+" MB");
@@ -103,6 +103,7 @@ namespace PhononSapi {
             layout.Controls.Add(completion);
             var buttons=new FlowLayoutPanel {AutoSize=true};buttons.Controls.AddRange(new Control[]{selectAll,download,remove,cancel,close});
             layout.Controls.Add(buttons);Controls.Add(layout);CancelButton=close;
+            InterfaceText.Apply(this);
             download.Click+=(s,e)=>Start(false);remove.Click+=(s,e)=>Start(true);
             selectAll.Click+=(s,e)=>SetAll(packs.SelectedItems.Count!=packs.Items.Count);
             packs.KeyDown+=(s,e)=>{
@@ -127,6 +128,7 @@ namespace PhononSapi {
         }
         void RefreshButtons() {
             string selectionLabel=packs.SelectedItems.Count==packs.Items.Count?"C&lear selection":"Select &all";
+            if(InterfaceText.Language!="en")selectionLabel=InterfaceText.Get(selectionLabel.Replace("&",""));
             if(selectAll.Text!=selectionLabel)selectAll.Text=selectionLabel;
             selectAll.Enabled=packs.Items.Count>0;
             download.Enabled=!batch.Busy && Selected().Any(batch.CanDownload);
@@ -135,7 +137,7 @@ namespace PhononSapi {
         }
         void RefreshRows() {
             foreach(ListViewItem row in packs.Items) {
-                string value=batch.Status((LanguagePack)row.Tag);
+                string value=InterfaceText.Get(batch.Status((LanguagePack)row.Tag));
                 if(row.SubItems[2].Text!=value)row.SubItems[2].Text=value;
             }
             RefreshButtons();

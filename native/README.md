@@ -24,6 +24,15 @@ After the English rules, apply `ptts-upstream-english-482.patch` followed by
 (MIT OR Apache-2.0), with local cardinal ordering preserved.
 Apply `ptts-upstream-english-487-489.patch` and then
 `ptts-desktop-notation.patch` for the English reading changes in 2.0.13.
+Apply `ptts-upstream-ar-fr-0.10.2.patch` after `ptts-desktop-notation.patch`.
+It ports Gradium's [Arabic names](https://github.com/gradium-ai/xn-ptts/pull/500)
+and [French readings](https://github.com/gradium-ai/xn-ptts/pull/508)
+[updates](https://github.com/gradium-ai/xn-ptts/pull/512) from xn-ptts
+0.10.2 (MIT OR Apache-2.0). Keep the existing runtime and model files.
+The Arabic rule names an isolated letter but leaves marked input intact
+for the screen reader's spelling prompts. Run the Arabic and French
+preprocessing tests as well as the existing English and language checks.
+
 Run the contextual reading and sterling tests before packaging both CPUs.
 The existing UK English SAPI tokens select the regional normalization
 profile, including contextual cardinals and British thousands. No voice
@@ -68,6 +77,7 @@ emulated x64 clients. Leave the x86 registration and `PhononSAPI32.dll`
 unchanged. Include both target DLLs as separate MSI components. Build the
 ARM64 package as an x64 MSI with the x64 prerequisite custom action built
 with `PHONON_ARM_CPU_ONLY`; it rejects installation on non-ARM64 systems.
+Set `ArmPackage=1` for this package and `ArmPackage=0` for the x64 package.
 
 ## Windows Installer
 

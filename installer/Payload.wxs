@@ -390,6 +390,14 @@
       <Component Id="file_c2e30dcb150f5497" Guid="7A722DBE-5976-58A1-83DD-11061C6E192C" Directory="INSTALLFOLDER" Bitness="always64">
         <File Id="file_c2e30dcb150f5497" Source="$(var.PayloadRoot)\PhononSAPI64.dll" KeyPath="yes" />
       </Component>
+      <?if $(var.ArmPackage) = 1 ?>
+      <Component Id="ArmNativeAdapter" Guid="6E3AEF57-CD96-5968-BE6F-3FEFB38BDCC2" Directory="INSTALLFOLDER" Bitness="always64">
+        <File Id="ArmNativeFile" Source="$(var.PayloadRoot)\PhononSapiNative.dll" KeyPath="yes" />
+      </Component>
+      <Component Id="ArmEmulatedAdapter" Guid="F577EF35-0592-5558-A502-7E984DC0EDAB" Directory="INSTALLFOLDER" Bitness="always64">
+        <File Id="ArmEmulatedFile" Source="$(var.PayloadRoot)\PhononSapiX64.dll" KeyPath="yes" />
+      </Component>
+      <?endif?>
       <Component Id="file_927975c19836d78c" Guid="DA529B68-C202-501C-9A64-2DC189B3DB6A" Directory="dir_d92c6a81b2ff5009" Bitness="always64">
         <File Id="file_927975c19836d78c" Source="$(var.PayloadRoot)\runtime\libunwind.dll" KeyPath="yes" />
         <RemoveFolder Id="remove_dir_d92c6a81b2ff5009" Directory="dir_d92c6a81b2ff5009" On="uninstall" />

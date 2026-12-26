@@ -36,9 +36,10 @@ namespace PhononSapi {
     }
     public sealed class LanguageChoice {
         public string Locale;
-        public override string ToString() { return Locale==null?"All languages":App.LanguageName(Locale); }
+        public override string ToString() { return Locale==null?InterfaceText.Get("All languages"):App.LanguageName(Locale); }
     }
     public sealed class Preferences {
+        public string AppLanguage = "";
         public bool Gpu = true;
         public string GraphicsAdapter = "";
         public int VoiceVariation;
@@ -51,13 +52,14 @@ namespace PhononSapi {
         public int Pitch = 50;
         public int Volume = 100;
         public bool VolumeBoost;
+        public int TrebleGain;
         public int PauseLength;
         public bool SmoothSayAll;
         public bool PlayOnVoiceChange;
         public string ReadingFallback = "";
     }
     public static class App {
-        public const string Version = "2.0.13";
+        public const string Version = "2.0.14";
         internal const string UpgradeCode = "{7688E43D-5355-50FC-AFF3-541E76F34049}";
         internal const string SoftwareUrl = "https://onj.me/software";
         internal const string DonationUrl = "https://onj.me/donate";
@@ -96,6 +98,7 @@ namespace PhononSapi {
             result.Rate=Math.Max(0,Math.Min(100,result.Rate));result.Pitch=Math.Max(0,Math.Min(100,result.Pitch));
             result.Volume=Math.Max(0,Math.Min(100,result.Volume));
             if(result.PauseLength<0 || result.PauseLength>2)result.PauseLength=0;
+            if(result.TrebleGain!=3 && result.TrebleGain!=6)result.TrebleGain=0;
             if(result.VoiceVariation<0 || result.VoiceVariation>2)result.VoiceVariation=0;
             if(!GraphicsChoice.ValidId(result.GraphicsAdapter))result.GraphicsAdapter="";
             return result;
@@ -136,6 +139,7 @@ namespace PhononSapi {
                 key.SetValue("UseGpu",p.Gpu ? 1 : 0,RegistryValueKind.DWord);
                 key.SetValue("VoiceVariation",p.VoiceVariation,RegistryValueKind.DWord);
                 key.SetValue("VolumeBoost",p.VolumeBoost ? 1 : 0,RegistryValueKind.DWord);
+                key.SetValue("TrebleGain",p.TrebleGain,RegistryValueKind.DWord);
                 key.SetValue("PauseLength",p.PauseLength,RegistryValueKind.DWord);
                 key.SetValue("SmoothSayAll",p.SmoothSayAll ? 1 : 0,RegistryValueKind.DWord);
                 key.SetValue("ReadingFallback",p.ReadingFallback ?? "",RegistryValueKind.String);
@@ -160,6 +164,7 @@ namespace PhononSapi {
             return voices;
         }
         public static string LanguageName(string locale) {
+            if(InterfaceText.Language!=null && InterfaceText.Language!="en")return InterfaceText.DisplayLanguage(locale);
             switch(locale) {
                 case "en-GB":return "English UK";case "en-US":return "English US";case "en":return "English Character Voices";
                 case "fr-FR":return "French";case "de-DE":return "German";case "pt-BR":return "Portuguese Brazil";
@@ -179,6 +184,7 @@ namespace PhononSapi {
                 if(args.Length==2 && args[0]==RestartUpdate.QueueOption){RestartUpdate.Queue(args[1]);return 0;}
                 if(args.Length==1 && args[0]==RestartUpdate.CancelOption){RestartUpdate.Cancel();return 0;}
                 if(args.Length==2 && args[0]==ImportedVoices.OpenFileOption){
+                    InterfaceText.Select(LoadPreferences().AppLanguage);
                     string locale;
                     ImportVoiceDialog.ImportFile(new ImportedVoices(Data,Folder),args[1],null,out locale);
                     return 0;
@@ -632,6 +638,7 @@ namespace PhononSapi {
         readonly NumericUpDown pitch=new NumericUpDown {Minimum=0,Maximum=100,Increment=5};
         readonly NumericUpDown volume=new NumericUpDown {Minimum=0,Maximum=100,Value=100};
         readonly CheckBox volumeBoost=new CheckBox {Text="Volume boost",AutoSize=true};
+        readonly ComboBox treble=new ComboBox {DropDownStyle=ComboBoxStyle.DropDownList};
         readonly ComboBox pauseLength=new ComboBox {DropDownStyle=ComboBoxStyle.DropDownList};
         readonly CheckBox smoothSayAll=new CheckBox {Text="Smooth Say All",AutoSize=true};
         readonly ComboBox voiceVariation=new ComboBox {DropDownStyle=ComboBoxStyle.DropDownList};
@@ -640,7 +647,7 @@ namespace PhononSapi {
         readonly ComboBox interval=new ComboBox {DropDownStyle=ComboBoxStyle.DropDownList};
         readonly PackActivityLabel status=new PackActivityLabel {AutoSize=true,Text="Ready"};
         readonly TextBox backend=new TextBox {ReadOnly=true,Multiline=true,ScrollBars=ScrollBars.Vertical};
-        readonly Button retryGpu=new Button {Text="&Retry GPU",AccessibleName="Retry GPU",AutoSize=true,Enabled=false};
+        readonly Button retryGpu=new Button {Text="Retry GPU &now",AccessibleName="Retry GPU now",AutoSize=true,Enabled=false};
         int importedCount;
         DiagnosticsDialog diagnosticsWindow;
         readonly Button play=new PreviewButton("Play","Ctrl+T"), stop=new Button {Text="&Stop"}, check=new UpdateCheckButton();
@@ -650,10 +657,11 @@ namespace PhononSapi {
         readonly System.Windows.Forms.Timer backendTimer=new System.Windows.Forms.Timer {Interval=2000};
         readonly CancellationTokenSource closing=new CancellationTokenSource();
         public MainForm() {
+            preferences.AppLanguage=InterfaceText.Select(preferences.AppLanguage);
             packBatch=new LanguagePackBatch(packStore);
             packBatch.DownloadReady+=pack=>{
                 RefreshPacks();
-                string message=App.LanguageName(pack.Locale)+" is ready.";
+                string message=InterfaceText.Format("{0} is ready.",App.LanguageName(pack.Locale));
                 var dialog=ActiveForm as ManageLanguagesDialog;
                 if(dialog!=null && dialog.Owner==this)dialog.AnnounceReady(message);
                 else if(ActiveForm==this)status.Announce(message);
@@ -667,6 +675,9 @@ namespace PhononSapi {
             viewport.Controls.Add(layout); Controls.Add(viewport);
             var saved=catalogue.FirstOrDefault(v=>v.legacyId==preferences.Voice);if(saved!=null)preferences.Voice=saved.id;
             installedPacks=LanguagePack.All.Where(packStore.Installed).ToArray();
+            var appLanguage=new ComboBox {DropDownStyle=ComboBoxStyle.DropDownList};
+            Add(layout,"App language:",appLanguage);
+            InterfaceText.Languages(appLanguage,preferences.AppLanguage);
             Add(layout,"",previousLanguage);
             Add(layout,"&Language:",languages); RefreshLanguageChoices();
             Add(layout,"",nextLanguage);
@@ -682,6 +693,10 @@ namespace PhononSapi {
             Add(layout,"&Rate:",rate); Add(layout,"Pi&tch:",pitch); Add(layout,"V&olume:",volume);
             volumeBoost.Checked=preferences.VolumeBoost;
             Add(layout,"",volumeBoost);
+            Add(layout,"Treble gain (E&Q):",treble);
+            treble.AccessibleName="Treble gain";
+            treble.Items.AddRange(new object[]{"0 dB","+3 dB","+6 dB"});
+            treble.SelectedIndex=preferences.TrebleGain/3;
             Add(layout,"Pa&use length:",pauseLength);
             pauseLength.Items.AddRange(new object[]{"Default","Shorter","Longer"});
             pauseLength.SelectedIndex=preferences.PauseLength;
@@ -697,7 +712,7 @@ namespace PhononSapi {
             gpu.Enabled=!BackendStatus.HasCpuOnlyArmHelper(App.Folder);
             Add(layout,"",gpu);
             Add(layout,"Graphics ada&pter:",graphicsAdapter);
-            graphicsAdapter.Items.Add(new GraphicsChoice("","Automatic"));
+            graphicsAdapter.Items.Add(new GraphicsChoice("",InterfaceText.Get("Automatic")));
             if(preferences.GraphicsAdapter.Length>0)graphicsAdapter.Items.Add(new GraphicsChoice(preferences.GraphicsAdapter,"Saved adapter (unavailable)"));
             graphicsAdapter.SelectedIndex=graphicsAdapter.Items.Count-1;
             Add(layout,"Status (&backend and voices):",backend);
@@ -717,7 +732,7 @@ namespace PhononSapi {
             maintenance.Controls.AddRange(new Control[]{install,remove,help,diagnostics}); Add(layout,"",maintenance);
             var websites=new FlowLayoutPanel {AutoSize=true,Dock=DockStyle.Fill};
             var software=new Button {Text="Soft&ware catalogue",AutoSize=true,Tag=App.SoftwareUrl};
-            var donate=new Button {Text="Do&nate",AutoSize=true,Tag=App.DonationUrl};
+            var donate=new Button {Text="Donate",AutoSize=true,Tag=App.DonationUrl};
             var gradium=new Button {Text="Phonon &from Gradium",AutoSize=true};
             websites.Controls.AddRange(new Control[]{gradium,software,donate});Add(layout,"",websites);Add(layout,"",status);
             gradium.Click+=(s,e)=>OpenWebsite(App.GradiumUrl);
@@ -731,6 +746,7 @@ namespace PhononSapi {
             interval.SelectedIndexChanged+=(s,e)=>Save();
             rate.ValueChanged+=(s,e)=>Save(); pitch.ValueChanged+=(s,e)=>Save(); volume.ValueChanged+=(s,e)=>Save();
             volumeBoost.CheckedChanged+=(s,e)=>Save();
+            treble.SelectedIndexChanged+=(s,e)=>Save();
             pauseLength.SelectedIndexChanged+=(s,e)=>Save();
             smoothSayAll.CheckedChanged+=(s,e)=>Save();
             voiceVariation.SelectedIndexChanged+=(s,e)=>Save();
@@ -747,7 +763,32 @@ namespace PhononSapi {
             };
             play.Click+=(s,e)=>Play(); stop.Click+=(s,e)=>Stop();
             install.Click+=(s,e)=>Maintenance(false); remove.Click+=(s,e)=>Maintenance(true);
-            help.Click+=(s,e)=>Process.Start(new ProcessStartInfo(Path.Combine(App.Folder,"Manual.html")){UseShellExecute=true});
+            help.Click+=(s,e)=>InterfaceText.Help(this);
+            Action translate=()=>{
+                changingInterface=true;
+                try {
+                    InterfaceText.Apply(this);
+                    InterfaceText.Languages(appLanguage,preferences.AppLanguage);
+                    InterfaceText.Choices(pauseLength,"Default","Shorter","Longer");
+                    InterfaceText.Choices(voiceVariation,"Default","Less","More");
+                    InterfaceText.Choices(interval,"Never","Hourly","Daily");
+                    backend.AccessibleName=InterfaceText.Get("Status");
+                    treble.AccessibleName=InterfaceText.Get("Treble gain");
+                    RefreshLanguageChoices();
+                    RefreshVoices();
+                    RefreshStepButtons();
+                    RefreshBackend();
+                } finally { changingInterface=false; }
+            };
+            if(InterfaceText.Language!="en")translate();
+            appLanguage.SelectionChangeCommitted+=(s,e)=>{
+                var choice=InterfaceText.Codes[appLanguage.SelectedIndex];
+                if(choice==preferences.AppLanguage)return;
+                preferences.AppLanguage=InterfaceText.Select(choice);
+                translate();
+                Save();
+                appLanguage.Focus();
+            };
             diagnostics.Click+=(s,e)=>{if(diagnosticsWindow==null || diagnosticsWindow.IsDisposed)diagnosticsWindow=new DiagnosticsDialog(App.Data);diagnosticsWindow.Show(this);diagnosticsWindow.BringToFront();};
             check.Click+=async(s,e)=>await Check(true);
             timer.Tick+=async(s,e)=>await Check(false); Shown+=async(s,e)=>{timer.Start();backendTimer.Start();RefreshBackend();ShowStartupUpdateNotice();await Check(false);};
@@ -860,8 +901,8 @@ namespace PhononSapi {
             })));
             availableVoices=available;
             var reading=available.FirstOrDefault(v=>FallbackValue(v)==preferences.ReadingFallback);
-            readingFallback.AccessibleName="Reading fallback: "+(reading==null ?
-                (String.IsNullOrEmpty(preferences.ReadingFallback)?"None":"Unavailable") : reading.ToString());
+            readingFallback.AccessibleName=InterfaceText.Format("Reading fallback: {0}",reading==null ?
+                (String.IsNullOrEmpty(preferences.ReadingFallback)?InterfaceText.Get("None"):InterfaceText.Get("Unavailable")) : reading.ToString());
             if(name!=null && (name.StartsWith("pack-",StringComparison.Ordinal) || ImportedVoices.IsId(name)) &&
                !available.Any(v=>v.id==name)) {
                 var fallback=available.FirstOrDefault(v=>v.name=="Freya");
@@ -893,7 +934,7 @@ namespace PhononSapi {
         void ChooseReadingFallback() {
             var choices=availableVoices.Where(v=>v.locale!="en").ToArray();
             var saved=choices.FirstOrDefault(v=>FallbackValue(v)==preferences.ReadingFallback);
-            using(var dialog=new Form {Text="Reading fallback",StartPosition=FormStartPosition.CenterParent,
+            using(var dialog=new Form {Text=InterfaceText.Get("Reading fallback"),StartPosition=FormStartPosition.CenterParent,
                 FormBorderStyle=FormBorderStyle.FixedDialog,MinimizeBox=false,MaximizeBox=false,
                 ShowInTaskbar=false,ClientSize=new Size(445,145)}) {
                 var layout=new TableLayoutPanel {Dock=DockStyle.Fill,ColumnCount=2,Padding=new Padding(8)};
@@ -918,11 +959,12 @@ namespace PhononSapi {
                 };
                 voice.SelectedIndexChanged+=(s,e)=>ok.Enabled=!voice.Enabled || voice.SelectedItem!=null;
                 language.SelectedIndexChanged+=(s,e)=>refresh();
-                language.Items.Add("None");
+                language.Items.Add(InterfaceText.Get("None"));
                 language.Items.AddRange(choices.Select(v=>v.locale).Distinct().OrderBy(App.LanguageName)
                     .Select(locale=>new LanguageChoice {Locale=locale}).Cast<object>().ToArray());
                 language.SelectedIndex=saved==null?0:language.Items.IndexOf(language.Items.Cast<object>()
                     .OfType<LanguageChoice>().First(v=>v.Locale==saved.locale));
+                InterfaceText.Apply(dialog);
                 dialog.ActiveControl=language;
                 if(dialog.ShowDialog(this)==DialogResult.OK) {
                     var selected=voice.SelectedItem as Voice;
@@ -1004,8 +1046,8 @@ namespace PhononSapi {
             bool cpuFallback;
             string engineStatus=BackendStatus.Current(gpu.Enabled && gpu.Checked,out cpuFallback);
             string names=string.Join(", ",installedPacks.Select(pack=>App.LanguageName(pack.Locale)).OrderBy(name=>name));
-            string value="Built-in voices: "+catalogue.Count+". Imported voices: "+importedCount+"."+Environment.NewLine+
-                (names.Length==0?"":"Downloaded languages: "+names+"."+Environment.NewLine)+engineStatus;
+            string value=InterfaceText.Get("Built-in voices")+": "+catalogue.Count+". "+InterfaceText.Get("Imported voices")+": "+importedCount+"."+Environment.NewLine+
+                (names.Length==0?"":InterfaceText.Format("Downloaded languages: {0}.",names)+Environment.NewLine)+engineStatus;
             if(backend.Text!=value)backend.Text=value;
             retryGpu.Enabled=gpu.Enabled && gpu.Checked && cpuFallback;
         }
@@ -1022,10 +1064,13 @@ namespace PhononSapi {
             try {Process.Start(new ProcessStartInfo(url){UseShellExecute=true});}
             catch(Exception error) {App.Log(error.Message);MessageBox.Show(this,"The website could not be opened in your default browser.","Phonon SAPI",MessageBoxButtons.OK,MessageBoxIcon.Error);}
         }
+        bool changingInterface;
         void Save() {
+            if(changingInterface)return;
             preferences.Gpu=gpu.Checked; preferences.Interval=new[]{"never","hourly","daily"}[Math.Max(0,interval.SelectedIndex)];
             preferences.Rate=(int)rate.Value;preferences.Pitch=(int)pitch.Value;preferences.Volume=(int)volume.Value;
             preferences.VolumeBoost=volumeBoost.Checked;
+            preferences.TrebleGain=treble.SelectedIndex*3;
             preferences.PauseLength=Math.Max(0,pauseLength.SelectedIndex);
             preferences.SmoothSayAll=smoothSayAll.Checked;
             preferences.VoiceVariation=Math.Max(0,voiceVariation.SelectedIndex);

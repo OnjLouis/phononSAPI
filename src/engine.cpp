@@ -194,6 +194,26 @@ class Engine final : public ISpTTSEngine, public ISpObjectWithToken {
     }
     HRESULT request(const std::wstring& text, const SPVSTATE& state, ISpTTSEngineSite* site, ULONGLONG& offset,
         bool compactBookmarkTail=false, bool alternate=false) {
+        // Emoji names may be longer than the original fragment. Bound each translated
+        // request by the UTF-8 wire limit and keep the trailing bookmark on the last part.
+        constexpr size_t koreanLimit = MaxText / 3;
+        if (text.size() > koreanLimit && readingLanguage(alternate ? readingVoice.locale : language) == L"ko") {
+            size_t start = 0;
+            while (start < text.size()) {
+                size_t end = std::min(start + koreanLimit, text.size());
+                if (end < text.size()) {
+                    const auto split = text.find_last_of(L" \n\t", end - 1);
+                    if (split != text.npos && split > start) end = split + 1;
+                    if (text[end-1] >= 0xd800 && text[end-1] <= 0xdbff) --end;
+                }
+                if (site->GetActions() & SPVES_ABORT) return S_FALSE;
+                HRESULT hr = request(text.substr(start, end - start), state, site, offset,
+                                     compactBookmarkTail && end == text.size(), alternate);
+                if (hr != S_OK) return hr;
+                start = end;
+            }
+            return S_OK;
+        }
         auto& active = alternate ? readingChild : child;
         const bool gpu = setting(L"UseGpu", 1) != 0;
         const auto adapter = gpu ? selectedAdapter() : std::wstring{};
@@ -389,6 +409,7 @@ public:
                             if (singleFragment && input.size() == text.size()) {
                                 if (auto name = isolatedArabicPrompt(input, base); !name.empty()) return std::wstring(name);
                             }
+                            if (emojiNames(base)) return koreanEmoji(input, base);
                             return expandControl(std::wstring(input), base);
                         };
                         if (run.fallback && alternateAvailable) {
@@ -407,6 +428,14 @@ public:
                             size_t length = 1;
                             if (position + 1 < segment.size() && ((segment[position] >= 0xd800 && segment[position] <= 0xdbff) ||
                                 isHamzaAboveAlif(segment.substr(position,2),run.fallback ? readingVoice.locale : language))) length = 2;
+                            const auto base = readingLanguage(run.fallback ? readingVoice.locale : language);
+                            if (base == L"ar") {
+                                while (position + length < segment.size() && arabicMark(segment[position + length])) ++length;
+                            }
+                            if (emojiNames(base)) {
+                                std::wstring_view name;
+                                if (auto count = koreanEmojiLength(segment.substr(position), name, base)) length = count;
+                            }
                             HRESULT hr = render(segment.substr(position,length),true,false);
                             if (hr != S_OK) return FAILED(hr) ? hr : S_OK;
                             position += length;

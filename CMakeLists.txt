@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(PhononSAPI VERSION 2.0.13 LANGUAGES C CXX)
+project(PhononSAPI VERSION 2.0.14 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 if(NOT WIN32)
@@ -52,6 +52,9 @@ if(CMAKE_SIZEOF_VOID_P EQUAL 8)
   endif()
   find_program(CSC csc PATHS "$ENV{WINDIR}/Microsoft.NET/Framework64/v4.0.30319" REQUIRED)
   file(TO_NATIVE_PATH "${CMAKE_SOURCE_DIR}/src/Manager.cs" MANAGER_SOURCE)
+  file(TO_NATIVE_PATH "${CMAKE_SOURCE_DIR}/src/Setup.cs" SETUP_SOURCE)
+  file(TO_NATIVE_PATH "${CMAKE_SOURCE_DIR}/src/InterfaceText.cs" INTERFACE_TEXT_SOURCE)
+  file(TO_NATIVE_PATH "${CMAKE_SOURCE_DIR}/src/InterfaceStrings.cs" INTERFACE_STRINGS_SOURCE)
   file(TO_NATIVE_PATH "${CMAKE_SOURCE_DIR}/src/WindowsInstaller.cs" INSTALLER_SOURCE)
   file(TO_NATIVE_PATH "${CMAKE_SOURCE_DIR}/src/RestartUpdate.cs" RESTART_UPDATE_SOURCE)
   file(TO_NATIVE_PATH "${CMAKE_SOURCE_DIR}/src/CooperativeUpdate.cs" COOPERATIVE_UPDATE_SOURCE)
@@ -64,9 +67,9 @@ if(CMAKE_SIZEOF_VOID_P EQUAL 8)
       "/out:${MANAGER_OUTPUT}"
       /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Web.Extensions.dll
       /r:System.Net.Http.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll /r:Microsoft.CSharp.dll
-      "${MANAGER_SOURCE}" "${INSTALLER_SOURCE}" "${RESTART_UPDATE_SOURCE}" "${COOPERATIVE_UPDATE_SOURCE}" "${IMPORT_SOURCE}"
+      "${MANAGER_SOURCE}" "${INTERFACE_TEXT_SOURCE}" "${INTERFACE_STRINGS_SOURCE}" "${INSTALLER_SOURCE}" "${RESTART_UPDATE_SOURCE}" "${COOPERATIVE_UPDATE_SOURCE}" "${IMPORT_SOURCE}"
       "${PACK_STORE_SOURCE}" "${PACK_DIALOG_SOURCE}"
-    DEPENDS src/Manager.cs src/WindowsInstaller.cs src/RestartUpdate.cs src/CooperativeUpdate.cs src/ImportedVoices.cs
+    DEPENDS src/Manager.cs src/InterfaceText.cs src/InterfaceStrings.cs src/WindowsInstaller.cs src/RestartUpdate.cs src/CooperativeUpdate.cs src/ImportedVoices.cs
       src/LanguagePackStore.cs src/ManageLanguages.cs VERBATIM)
   add_custom_target(PhononSettings ALL DEPENDS "${CMAKE_BINARY_DIR}/PhononSAPI.exe")
   configure_file(src/PhononSAPI.exe.config "${CMAKE_BINARY_DIR}/PhononSAPI.exe.config" COPYONLY)
@@ -89,9 +92,9 @@ if(CMAKE_SIZEOF_VOID_P EQUAL 8)
         "/win32manifest:${CMAKE_SOURCE_DIR}/installer/Setup.manifest" ${SETUP_RESOURCES}
         /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Web.Extensions.dll
         /r:System.Net.Http.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll /r:Microsoft.CSharp.dll
-        "${MANAGER_SOURCE}" "${INSTALLER_SOURCE}" "${RESTART_UPDATE_SOURCE}"
-        "${COOPERATIVE_UPDATE_SOURCE}" "${IMPORT_SOURCE}" "${PACK_STORE_SOURCE}" "${PACK_DIALOG_SOURCE}" "${CMAKE_SOURCE_DIR}/src/Setup.cs"
-      DEPENDS src/Manager.cs src/WindowsInstaller.cs src/RestartUpdate.cs src/CooperativeUpdate.cs src/ImportedVoices.cs
+        "${MANAGER_SOURCE}" "${INTERFACE_TEXT_SOURCE}" "${INTERFACE_STRINGS_SOURCE}" "${INSTALLER_SOURCE}" "${RESTART_UPDATE_SOURCE}"
+        "${COOPERATIVE_UPDATE_SOURCE}" "${IMPORT_SOURCE}" "${PACK_STORE_SOURCE}" "${PACK_DIALOG_SOURCE}" "${SETUP_SOURCE}"
+      DEPENDS src/Manager.cs src/InterfaceText.cs src/InterfaceStrings.cs src/WindowsInstaller.cs src/RestartUpdate.cs src/CooperativeUpdate.cs src/ImportedVoices.cs
         src/LanguagePackStore.cs src/ManageLanguages.cs src/Setup.cs installer/Setup.manifest ${SETUP_DEPENDS} VERBATIM)
     add_custom_target(PhononSetup ALL DEPENDS "${CMAKE_BINARY_DIR}/Phonon-SAPI-Setup.exe")
   endif()

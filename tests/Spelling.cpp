@@ -3,6 +3,32 @@
 
 int main() {
     using namespace phonon;
+    assert(koreanEmoji(L"😀", L"ar") == L"وجه بابتسامة عريضة");
+    assert(koreanEmoji(L"😀", L"fi") == L"leveä hymy");
+    assert(koreanEmoji(L"😀", L"hi") == L"दाँत दिखाता चेहरा");
+    assert(koreanEmoji(L"😀", L"it") == L"faccina con un gran sorriso");
+    assert(koreanEmoji(L"😀", L"ja") == L"にっこり笑う");
+    assert(koreanEmoji(L"😀", L"ko") == L"활짝 웃는 얼굴");
+    assert(koreanEmoji(L"😀", L"nl") == L"grijnzend gezicht");
+    assert(koreanEmoji(L"😀", L"no") == L"glisefjes");
+    assert(koreanEmoji(L"😀", L"pl") == L"szeroko uśmiechnięta twarz");
+    assert(koreanEmoji(L"😀", L"sv") == L"ansikte med stort leende");
+    assert(koreanEmoji(L"안녕😀오늘") == L"안녕 활짝 웃는 얼굴 오늘");
+    assert(koreanEmoji(L"👩🏽‍💻 🇰🇷") == L"여자 기술 전문가: 갈색 피부 깃발: 대한민국");
+    assert(koreanEmoji(L"한글 © 1 * #") == L"한글 © 1 * #");
+    assert(koreanEmoji(L"😀👍🏽") == L"활짝 웃는 얼굴 올린 엄지: 갈색 피부");
+    assert(spellingPrompt(L"بَ", L"ar", false) == L"بَاء فَتْحَة!");
+    assert(spellingPrompt(L"بِ", L"ar", false) == L"بَاء كَسْرَة!");
+    assert(spellingPrompt(L"بُ", L"ar", false) == L"بَاء ضَمَّة!");
+    assert(spellingPrompt(L"بّ", L"ar", false) == L"بَاء شَدَّة!");
+    assert(spellingPrompt(L"بٌ", L"ar", false) == L"بَاء تَنْوِين الضَّمّ!");
+    assert(spellingPrompt(L"بْ", L"ar", false) == L"بَاء سُكُون!");
+    assert(spellingPrompt(L"بًّ", L"ar", false) == L"بَاء شَدَّة تَنْوِين الفَتْح!");
+    assert(spellingPrompt(L"بِّ", L"ar", false) == L"بَاء شَدَّة كَسْرَة!");
+    assert(spellingPrompt(L"ٍ", L"ar", false) == L"تَنْوِين الكَسْر!");
+    assert(spellingPrompt(L"ر", L"ar", false) == L"رَاء!");
+    assert(isolatedArabicPrompt(L"كَتَبَ", L"ar").empty());
+    assert(isolatedArabicPrompt(L"ر", L"ar") == L"رَاء!");
     assert(spellingPrompt(L"G", L"en", false) == L"jee!");
     assert(spellingPrompt(L"U", L"en", false) == L"you!");
     assert(spellingPrompt(L"Z", L"en", false) == L"zed!");

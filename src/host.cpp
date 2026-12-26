@@ -13,6 +13,7 @@
 #include "LanguagePackPaths.h"
 #include "pause_length.h"
 #include "VolumeBoost.h"
+#include "Treble.h"
 #include "ReadingFallback.h"
 
 using namespace phonon;
@@ -151,6 +152,7 @@ struct Sink {
     HANDLE cancel;
     sonicStream stream;
     bool volumeBoost;
+    Treble treble;
     bool failed = false;
     PauseLength pauses{};
     std::vector<short> adjusted;
@@ -163,6 +165,7 @@ struct Sink {
     bool cancelled() const { return WaitForSingleObject(cancel, 0) == WAIT_OBJECT_0; }
     bool send(short* pcm, size_t count) {
         if (cancelled() || failed) return false;
+        treble.apply(pcm, count);
         applyVolumeBoost(pcm, count, volumeBoost);
         Response frame{Magic, Frame::Audio, static_cast<uint32_t>(count * sizeof(short))};
         failed = !writeExact(output, &frame, sizeof(frame)) || !writeExact(output, pcm, frame.bytes);
@@ -248,7 +251,8 @@ static int preview() {
     } else native.open(false);
     if (!native.importVoice(native.engine, bytes.data(), bytes.size()) ||
         !native.language(native.engine, lang) || !native.temperature(native.engine, voiceTemperature())) return 3;
-    struct Audio { HANDLE output; size_t frames = 0; } audio{output};
+    struct Audio { HANDLE output; Treble treble; size_t frames = 0; };
+    Audio audio{output, Treble(setting(L"TrebleGain"), SampleRate)};
     auto sink = [](const float* pcm, size_t size, void* user) -> bool {
         auto& audio = *static_cast<Audio*>(user);
         if (size > SampleRate * 20 - audio.frames) return false;
@@ -256,6 +260,7 @@ static int preview() {
         std::vector<int16_t> samples(size);
         for (size_t i = 0; i < size; ++i)
             samples[i] = std::isfinite(pcm[i]) ? static_cast<int16_t>(std::clamp(pcm[i], -1.f, 1.f) * 32767.f) : 0;
+        audio.treble.apply(samples.data(), samples.size());
         return writeExact(audio.output, samples.data(), samples.size() * sizeof(samples[0]));
     };
     Result result{};
@@ -309,7 +314,8 @@ int wmain(int argc, wchar_t** argv) {
                 std::unique_ptr<sonicStreamStruct, decltype(&sonicDestroyStream)> owner(stream, sonicDestroyStream);
                 sonicSetSpeed(stream, request.speed); sonicSetPitch(stream, request.pitch);
                 sonicSetVolume(stream, request.volume);
-                Sink sink{output, cancel, stream, request.volume != 0 && setting(L"VolumeBoost") == 1};
+                Sink sink{output, cancel, stream, request.volume != 0 && setting(L"VolumeBoost") == 1,
+                          Treble(request.volume != 0 ? setting(L"TrebleGain") : 0, SampleRate)};
                 DWORD pause = setting(L"PauseLength");
                 if ((pause == PAUSE_SHORTER || pause == PAUSE_LONGER) && request.volume != 0) {
                     sink.pauses.mode = static_cast<PauseMode>(pause);
