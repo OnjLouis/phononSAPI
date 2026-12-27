@@ -15,6 +15,7 @@
 #include "VolumeBoost.h"
 #include "Treble.h"
 #include "ReadingFallback.h"
+#include "FrenchPosition.h"
 
 using namespace phonon;
 static void log(const std::string& message) noexcept {
@@ -309,6 +310,7 @@ int wmain(int argc, wchar_t** argv) {
                     throw std::runtime_error("The requested voice or language is unavailable");
                 if (!native.temperature(native.engine, voiceTemperature()))
                     throw std::runtime_error("Cannot set voice variation");
+                if (language == "fr") text = frenchPosition(text);
                 auto stream = sonicCreateStream(SampleRate, 1);
                 if (!stream) throw std::bad_alloc();
                 std::unique_ptr<sonicStreamStruct, decltype(&sonicDestroyStream)> owner(stream, sonicDestroyStream);

@@ -18,6 +18,10 @@ here. Gradium makes the speech models and decides what to add to them.
 
 ## Changelog
 
+### 2.0.15
+
+- French voices now spell out list positions such as 11 sur 33 to help prevent skipped or repeated numbers.
+
 ### 2.0.14
 
 - Improved Arabic letter names and vowel marks, and French numbers, dates and abbreviations.

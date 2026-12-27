@@ -7,6 +7,7 @@ namespace PhononSapi {
             {"en",new Dictionary<string,string> {
             }},
             {"ar",new Dictionary<string,string> {
+                {"positions", "تقرأ الأصوات الفرنسية المواضع في القوائم مثل 11 sur 33 بوضوح أكبر."},
                 {"guide", "اختر لغة وصوتاً، ثم اضغط Ctrl+T لتشغيل العيّنة. يعيد Ctrl+R ضبط العيّنة. يفحص Shift+F1 وجود تحديثات."},
                 {"tone", "يضبط كسب الترددات العالية الترددات المرتفعة. اختر 0 dB لقراءة صوت لا يتغيّر، أو +3 dB أو +6 dB. يسري التغيير على طلب القراءة التالي."},
                 {"manual", "الدليل الكامل بالإنجليزية"},
@@ -100,6 +101,7 @@ namespace PhononSapi {
                 {"Ready", "جاهز"},
             }},
             {"de",new Dictionary<string,string> {
+                {"positions", "Französische Stimmen lesen Listenpositionen wie 11 sur 33 deutlicher vor."},
                 {"guide", "Wählen Sie eine Sprache und eine Stimme und drücken Sie dann Ctrl+T, um das Beispiel wiederzugeben. Ctrl+R stellt das Beispiel wieder her. Shift+F1 prüft auf Updates."},
                 {"tone", "Mit der Höhenverstärkung werden hohe Frequenzen angepasst. Wählen Sie 0 dB für unveränderte Sprache, +3 dB oder +6 dB. Die Änderung gilt für die nächste Sprachausgabe."},
                 {"manual", "Vollständiges Handbuch auf Englisch"},
@@ -193,6 +195,7 @@ namespace PhononSapi {
                 {"Ready", "Bereit"},
             }},
             {"es",new Dictionary<string,string> {
+                {"positions", "Las voces francesas leen con más claridad posiciones en listas como 11 sur 33."},
                 {"guide", "Elige un idioma y una voz, y luego pulsa Ctrl+T para reproducir la muestra. Ctrl+R restaura la muestra. Shift+F1 busca actualizaciones."},
                 {"tone", "La ganancia de agudos ajusta las frecuencias altas. Elige 0 dB para una voz sin cambios, +3 dB o +6 dB. El cambio se aplica a la siguiente solicitud de voz."},
                 {"manual", "Manual completo en inglés"},
@@ -286,6 +289,7 @@ namespace PhononSapi {
                 {"Ready", "Listo"},
             }},
             {"fr",new Dictionary<string,string> {
+                {"positions", "Les voix françaises lisent plus clairement les positions dans les listes, par exemple 11 sur 33."},
                 {"guide", "Choisissez une langue et une voix, puis appuyez sur Ctrl+T pour lire l’échantillon. Ctrl+R rétablit l’échantillon. Shift+F1 recherche les mises à jour."},
                 {"tone", "Le gain des aigus ajuste les hautes fréquences. Choisissez 0 dB pour une parole inchangée, +3 dB ou +6 dB. Le changement s’applique à la demande de parole suivante."},
                 {"manual", "Manuel complet en anglais"},
@@ -379,6 +383,7 @@ namespace PhononSapi {
                 {"Ready", "Prêt"},
             }},
             {"pt",new Dictionary<string,string> {
+                {"positions", "As vozes francesas leem com mais clareza posições em listas como 11 sur 33."},
                 {"guide", "Escolha um idioma e uma voz e pressione Ctrl+T para reproduzir a amostra. Ctrl+R restaura a amostra. Shift+F1 verifica se há atualizações."},
                 {"tone", "O ganho de agudos ajusta as frequências altas. Escolha 0 dB para a fala inalterada, +3 dB ou +6 dB. A alteração se aplica à próxima solicitação de fala."},
                 {"manual", "Manual completo em inglês"},
@@ -472,6 +477,7 @@ namespace PhononSapi {
                 {"Ready", "Pronto"},
             }},
             {"fi",new Dictionary<string,string> {
+                {"positions", "Ranskankieliset äänet lukevat luettelon kohdat, kuten 11 sur 33, selkeämmin."},
                 {"guide", "Valitse kieli ja ääni, paina sitten Ctrl+T toistaaksesi näyteen. Ctrl+R palauttaa näytteen. Shift+F1 tarkistaa päivitykset."},
                 {"tone", "Diskantin vahvistus säätää korkeita taajuuksia. Valitse 0 dB muuttamattomaan puheeseen, +3 dB tai +6 dB. Muutos koskee seuraavaa puhepyyntöä."},
                 {"manual", "Täysi ohjekirja englanniksi"},
@@ -565,6 +571,7 @@ namespace PhononSapi {
                 {"Ready", "Valmis"},
             }},
             {"hi",new Dictionary<string,string> {
+                {"positions", "फ़्रेंच आवाज़ें सूची के स्थानों को अब और साफ़ पढ़ती हैं, जैसे 11 sur 33।"},
                 {"guide", "एक भाषा और आवाज़ चुनें, फिर नमूना बजाने के लिए Ctrl+T दबाएँ। Ctrl+R नमूना बहाल करता है। Shift+F1 अपडेट की जाँच करता है।"},
                 {"tone", "ट्रेबल गेन उच्च आवृत्तियों को समायोजित करता है। अपरिवर्तित बोलचाल के लिए 0 dB चुनें, +3 dB या +6 dB। यह बदलाव अगले बोलने के अनुरोध पर लागू होता है।"},
                 {"manual", "पूरी मार्गिका अंग्रेज़ी में"},
@@ -658,6 +665,7 @@ namespace PhononSapi {
                 {"Ready", "तैयार"},
             }},
             {"it",new Dictionary<string,string> {
+                {"positions", "Le voci francesi leggono più chiaramente le posizioni negli elenchi, ad esempio 11 sur 33."},
                 {"guide", "Scegli una lingua e una voce, quindi premi Ctrl+T per riprodurre l'esempio. Ctrl+R ripristina l'esempio. Shift+F1 cerca gli aggiornamenti."},
                 {"tone", "Il guadagno degli acuti regola le alte frequenze. Scegli 0 dB per una voce invariata, +3 dB o +6 dB. La modifica si applica alla richiesta di voce successiva."},
                 {"manual", "Manuale completo in inglese"},
@@ -751,6 +759,7 @@ namespace PhononSapi {
                 {"Ready", "Pronto"},
             }},
             {"ja",new Dictionary<string,string> {
+                {"positions", "フランス語の音声で「11 sur 33」などのリスト内の位置がより明瞭に読み上げられます。"},
                 {"guide", "言語と音声を選択してから、Ctrl+T を押してサンプルを再生します。Ctrl+R でサンプルを復元します。Shift+F1 で更新を確認します。"},
                 {"tone", "高域ゲインは高周波数を調整します。変化のない音声には 0 dB を、+3 dB または +6 dB を選択します。変更は次回の読み上げ要求から適用されます。"},
                 {"manual", "英語での完全なマニュアル"},
@@ -844,6 +853,7 @@ namespace PhononSapi {
                 {"Ready", "準備完了"},
             }},
             {"ko",new Dictionary<string,string> {
+                {"positions", "프랑스어 음성이 11 sur 33 같은 목록 위치를 더 또렷하게 읽습니다."},
                 {"guide", "언어와 음성을 선택한 다음 Ctrl+T를 눌러 샘플을 재생합니다. Ctrl+R은 샘플을 복원합니다. Shift+F1은 업데이트를 확인합니다."},
                 {"tone", "고음 게인은 고주파수를 조절합니다. 음성을 그대로 유지하려면 0 dB를, +3 dB 또는 +6 dB를 선택합니다. 변경 사항은 다음 음성 요청부터 적용됩니다."},
                 {"manual", "영문 전체 설명서"},
@@ -937,6 +947,7 @@ namespace PhononSapi {
                 {"Ready", "사용 준비됨"},
             }},
             {"nl",new Dictionary<string,string> {
+                {"positions", "Franse stemmen lezen lijstposities zoals 11 sur 33 duidelijker voor."},
                 {"guide", "Kies een taal en stem en druk vervolgens op Ctrl+T om het voorbeeld af te spelen. Ctrl+R stelt het voorbeeld opnieuw in. Shift+F1 zoekt naar updates."},
                 {"tone", "Hoge tonen versterken past hoge frequenties aan. Kies 0 dB voor ongewijzigde spraak, +3 dB of +6 dB. De wijziging geldt voor het volgende spraakverzoek."},
                 {"manual", "Volledige handleiding in het Engels"},
@@ -1030,6 +1041,7 @@ namespace PhononSapi {
                 {"Ready", "Gereed"},
             }},
             {"nb",new Dictionary<string,string> {
+                {"positions", "Franske stemmer leser listeposisjoner som 11 sur 33 tydeligere."},
                 {"guide", "Velg et språk og en stemme, og trykk deretter Ctrl+T for å spille eksempellyden. Ctrl+R gjenoppretter eksempellyden. Shift+F1 ser etter oppdateringer."},
                 {"tone", "Diskantforsterkning justerer høye frekvenser. Velg 0 dB for uendret tale, +3 dB eller +6 dB. Endringen gjelder for den neste taleforespørselen."},
                 {"manual", "Full manual på engelsk"},
@@ -1123,6 +1135,7 @@ namespace PhononSapi {
                 {"Ready", "Klar"},
             }},
             {"pl",new Dictionary<string,string> {
+                {"positions", "Francuskie głosy wyraźniej odczytują pozycje na listach, np. 11 sur 33."},
                 {"guide", "Wybierz język i głos, a następnie naciśnij Ctrl+T, aby odtworzyć próbkę. Ctrl+R przywraca próbkę. Shift+F1 sprawdza aktualizacje."},
                 {"tone", "Wzmocnienie wysokich tonów reguluje częstotliwości wysokie. Wybierz 0 dB dla mowy bez zmian, +3 dB lub +6 dB. Zmiana ma zastosowanie przy następnym żądaniu mowy."},
                 {"manual", "Pełna instrukcja w języku angielskim"},
@@ -1216,6 +1229,7 @@ namespace PhononSapi {
                 {"Ready", "Gotowe"},
             }},
             {"sv",new Dictionary<string,string> {
+                {"positions", "Franska röster läser listpositioner som 11 sur 33 tydligare."},
                 {"guide", "Välj ett språk och en röst, och tryck sedan på Ctrl+T för att spela upp exemplet. Ctrl+R återställer exemplet. Shift+F1 söker efter uppdateringar."},
                 {"tone", "Förstärkning av diskant justerar höga frekvenser. Välj 0 dB för opåverkad taling, +3 dB eller +6 dB. Ändringen gäller för nästa talförfrågan."},
                 {"manual", "Fullständig manual på engelska"},
