@@ -5,9 +5,11 @@ namespace PhononSapi {
     internal static partial class InterfaceText {
         static readonly Dictionary<string, Dictionary<string, string>> translations = new Dictionary<string, Dictionary<string, string>> {
             {"en",new Dictionary<string,string> {
+                {"calendar", "Full dates with slashes are easier to understand in all 15 languages. Polish scores and ratios use more natural wording."},
                 {"notation", "Clearer German recording names and numbers, improved fractions and scores in more languages, and more natural sentence breaks."},
             }},
             {"ar",new Dictionary<string,string> {
+                {"calendar", "أصبح فهم التواريخ الكاملة المكتوبة بشرطات مائلة أسهل في اللغات الخمس عشرة، وأصبح نطق النتائج والنسب باللغة البولندية أكثر طبيعية."},
                 {"notation", "تحسّنت قراءة أسماء التسجيلات والأرقام بالألمانية والكسور والنتائج بلغات إضافية، وأصبحت الوقفات بين الجمل أكثر طبيعية."},
                 {"positions", "تقرأ الأصوات الفرنسية المواضع في القوائم مثل 11 sur 33 بوضوح أكبر."},
                 {"guide", "اختر لغة وصوتاً، ثم اضغط Ctrl+T لتشغيل العيّنة. يعيد Ctrl+R ضبط العيّنة. يفحص Shift+F1 وجود تحديثات."},
@@ -103,6 +105,7 @@ namespace PhononSapi {
                 {"Ready", "جاهز"},
             }},
             {"de",new Dictionary<string,string> {
+                {"calendar", "Vollständige Datumsangaben mit Schrägstrichen sind in allen 15 Sprachen leichter verständlich. Polnische Spielstände und Verhältnisse klingen natürlicher."},
                 {"notation", "Aufnahmenamen und Zahlen werden auf Deutsch deutlicher vorgelesen. Brüche und Spielstände klingen in weiteren Sprachen besser, Satzpausen natürlicher."},
                 {"positions", "Französische Stimmen lesen Listenpositionen wie 11 sur 33 deutlicher vor."},
                 {"guide", "Wählen Sie eine Sprache und eine Stimme und drücken Sie dann Ctrl+T, um das Beispiel wiederzugeben. Ctrl+R stellt das Beispiel wieder her. Shift+F1 prüft auf Updates."},
@@ -198,6 +201,7 @@ namespace PhononSapi {
                 {"Ready", "Bereit"},
             }},
             {"es",new Dictionary<string,string> {
+                {"calendar", "Las fechas completas con barras se entienden mejor en los 15 idiomas. Los resultados y las proporciones suenan más naturales en polaco."},
                 {"notation", "Mejor lectura de nombres de grabaciones y números en alemán, de fracciones y resultados en más idiomas y pausas más naturales entre frases."},
                 {"positions", "Las voces francesas leen con más claridad posiciones en listas como 11 sur 33."},
                 {"guide", "Elige un idioma y una voz, y luego pulsa Ctrl+T para reproducir la muestra. Ctrl+R restaura la muestra. Shift+F1 busca actualizaciones."},
@@ -293,6 +297,7 @@ namespace PhononSapi {
                 {"Ready", "Listo"},
             }},
             {"fr",new Dictionary<string,string> {
+                {"calendar", "Les dates complètes avec des barres obliques sont plus claires dans les 15 langues. Les scores et les rapports sont plus naturels en polonais."},
                 {"notation", "Les noms des enregistrements et les nombres sont plus clairs en allemand. La lecture des fractions et des scores s’améliore dans plusieurs langues. Les pauses entre les phrases sont plus naturelles."},
                 {"positions", "Les voix françaises lisent plus clairement les positions dans les listes, par exemple 11 sur 33."},
                 {"guide", "Choisissez une langue et une voix, puis appuyez sur Ctrl+T pour lire l’échantillon. Ctrl+R rétablit l’échantillon. Shift+F1 recherche les mises à jour."},
@@ -388,6 +393,7 @@ namespace PhononSapi {
                 {"Ready", "Prêt"},
             }},
             {"pt",new Dictionary<string,string> {
+                {"calendar", "As datas completas com barras são mais fáceis de entender nos 15 idiomas. Em polaco, os resultados e as proporções soam mais naturais."},
                 {"notation", "Leitura mais clara de nomes de gravações e números em alemão, melhor leitura de frações e resultados em mais idiomas e pausas mais naturais entre frases."},
                 {"positions", "As vozes francesas leem com mais clareza posições em listas como 11 sur 33."},
                 {"guide", "Escolha um idioma e uma voz e pressione Ctrl+T para reproduzir a amostra. Ctrl+R restaura a amostra. Shift+F1 verifica se há atualizações."},
@@ -483,6 +489,7 @@ namespace PhononSapi {
                 {"Ready", "Pronto"},
             }},
             {"fi",new Dictionary<string,string> {
+                {"calendar", "Kauttaviivoin kirjoitetut päivämäärät ovat selkeämpiä kaikilla 15 kielellä. Puolankieliset tulokset ja suhdeluvut kuulostavat luontevammilta."},
                 {"notation", "Saksankieliset äänet lukevat tallenteiden nimet ja luvut selkeämmin. Murtolukujen ja tulosten lukeminen parani useilla kielillä. Virkkeiden väliset tauot ovat luontevampia."},
                 {"positions", "Ranskankieliset äänet lukevat luettelon kohdat, kuten 11 sur 33, selkeämmin."},
                 {"guide", "Valitse kieli ja ääni, paina sitten Ctrl+T toistaaksesi näyteen. Ctrl+R palauttaa näytteen. Shift+F1 tarkistaa päivitykset."},
@@ -578,6 +585,7 @@ namespace PhononSapi {
                 {"Ready", "Valmis"},
             }},
             {"hi",new Dictionary<string,string> {
+                {"calendar", "सभी 15 भाषाओं में स्लैश वाली पूरी तारीखें समझना आसान हुआ है। पोलिश में स्कोर और अनुपात अधिक स्वाभाविक लगते हैं।"},
                 {"notation", "जर्मन में रिकॉर्डिंग के नाम और संख्याएँ अब ज़्यादा स्पष्ट हैं। कई भाषाओं में भिन्न और स्कोर बेहतर पढ़े जाते हैं। वाक्यों के बीच के विराम अधिक स्वाभाविक हैं।"},
                 {"positions", "फ़्रेंच आवाज़ें सूची के स्थानों को अब और साफ़ पढ़ती हैं, जैसे 11 sur 33।"},
                 {"guide", "एक भाषा और आवाज़ चुनें, फिर नमूना बजाने के लिए Ctrl+T दबाएँ। Ctrl+R नमूना बहाल करता है। Shift+F1 अपडेट की जाँच करता है।"},
@@ -673,6 +681,7 @@ namespace PhononSapi {
                 {"Ready", "तैयार"},
             }},
             {"it",new Dictionary<string,string> {
+                {"calendar", "Le date complete con barre sono più chiare in tutte le 15 lingue. In polacco i punteggi e i rapporti suonano più naturali."},
                 {"notation", "Lettura più chiara dei nomi delle registrazioni e dei numeri in tedesco, frazioni e punteggi migliorati in più lingue e pause più naturali tra le frasi."},
                 {"positions", "Le voci francesi leggono più chiaramente le posizioni negli elenchi, ad esempio 11 sur 33."},
                 {"guide", "Scegli una lingua e una voce, quindi premi Ctrl+T per riprodurre l'esempio. Ctrl+R ripristina l'esempio. Shift+F1 cerca gli aggiornamenti."},
@@ -768,6 +777,7 @@ namespace PhononSapi {
                 {"Ready", "Pronto"},
             }},
             {"ja",new Dictionary<string,string> {
+                {"calendar", "15言語すべてで、スラッシュ区切りの年月日が聞き取りやすくなりました。ポーランド語の得点と比率の読み上げもより自然になりました。"},
                 {"notation", "ドイツ語で録音名と数字をより明瞭に読み上げるようになりました。複数の言語で分数と得点の読み上げを改善し、文の区切りもより自然になりました。"},
                 {"positions", "フランス語の音声で「11 sur 33」などのリスト内の位置がより明瞭に読み上げられます。"},
                 {"guide", "言語と音声を選択してから、Ctrl+T を押してサンプルを再生します。Ctrl+R でサンプルを復元します。Shift+F1 で更新を確認します。"},
@@ -863,6 +873,7 @@ namespace PhononSapi {
                 {"Ready", "準備完了"},
             }},
             {"ko",new Dictionary<string,string> {
+                {"calendar", "15개 언어 모두에서 슬래시로 구분한 날짜를 더 알아듣기 쉽게 읽습니다. 폴란드어로 점수와 비율을 더 자연스럽게 읽습니다."},
                 {"notation", "독일어 녹음 이름과 숫자를 더 명확하게 읽습니다. 여러 언어에서 분수와 점수를 더 정확하게 읽으며 문장 사이의 쉼이 더 자연스러워졌습니다."},
                 {"positions", "프랑스어 음성이 11 sur 33 같은 목록 위치를 더 또렷하게 읽습니다."},
                 {"guide", "언어와 음성을 선택한 다음 Ctrl+T를 눌러 샘플을 재생합니다. Ctrl+R은 샘플을 복원합니다. Shift+F1은 업데이트를 확인합니다."},
@@ -958,6 +969,7 @@ namespace PhononSapi {
                 {"Ready", "사용 준비됨"},
             }},
             {"nl",new Dictionary<string,string> {
+                {"calendar", "Volledige datums met schuine strepen zijn in alle 15 talen beter te verstaan. In het Pools klinken scores en verhoudingen natuurlijker."},
                 {"notation", "Duitse stemmen lezen opnamenamen en getallen duidelijker voor. Breuken en uitslagen klinken beter in meer talen en de pauzes tussen zinnen zijn natuurlijker."},
                 {"positions", "Franse stemmen lezen lijstposities zoals 11 sur 33 duidelijker voor."},
                 {"guide", "Kies een taal en stem en druk vervolgens op Ctrl+T om het voorbeeld af te spelen. Ctrl+R stelt het voorbeeld opnieuw in. Shift+F1 zoekt naar updates."},
@@ -1053,6 +1065,7 @@ namespace PhononSapi {
                 {"Ready", "Gereed"},
             }},
             {"nb",new Dictionary<string,string> {
+                {"calendar", "Fullstendige datoer med skråstrek er lettere å forstå på alle 15 språk. Resultater og forholdstall leses mer naturlig på polsk."},
                 {"notation", "Tyske stemmer leser opptaksnavn og tall tydeligere. Brøker og resultater leses bedre på flere språk, og pausene mellom setninger er mer naturlige."},
                 {"positions", "Franske stemmer leser listeposisjoner som 11 sur 33 tydeligere."},
                 {"guide", "Velg et språk og en stemme, og trykk deretter Ctrl+T for å spille eksempellyden. Ctrl+R gjenoppretter eksempellyden. Shift+F1 ser etter oppdateringer."},
@@ -1148,6 +1161,7 @@ namespace PhononSapi {
                 {"Ready", "Klar"},
             }},
             {"pl",new Dictionary<string,string> {
+                {"calendar", "Pełne daty z ukośnikami są bardziej zrozumiałe we wszystkich 15 językach. Wyniki i proporcje brzmią naturalniej po polsku."},
                 {"notation", "Niemieckie głosy wyraźniej czytają nazwy nagrań i liczby. Poprawiono odczytywanie ułamków i wyników w kolejnych językach. Pauzy między zdaniami są bardziej naturalne."},
                 {"positions", "Francuskie głosy wyraźniej odczytują pozycje na listach, np. 11 sur 33."},
                 {"guide", "Wybierz język i głos, a następnie naciśnij Ctrl+T, aby odtworzyć próbkę. Ctrl+R przywraca próbkę. Shift+F1 sprawdza aktualizacje."},
@@ -1243,6 +1257,7 @@ namespace PhononSapi {
                 {"Ready", "Gotowe"},
             }},
             {"sv",new Dictionary<string,string> {
+                {"calendar", "Fullständiga datum med snedstreck är lättare att förstå på alla 15 språk. Resultat och förhållanden läses upp mer naturligt på polska."},
                 {"notation", "Tyska röster läser upp inspelningsnamn och tal tydligare. Bråk och resultat läses bättre på fler språk och pauserna mellan meningar är naturligare."},
                 {"positions", "Franska röster läser listpositioner som 11 sur 33 tydligare."},
                 {"guide", "Välj ett språk och en röst, och tryck sedan på Ctrl+T för att spela upp exemplet. Ctrl+R återställer exemplet. Shift+F1 söker efter uppdateringar."},

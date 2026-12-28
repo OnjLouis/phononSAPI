@@ -100,7 +100,7 @@ namespace PhononSapi {
                 RightToLeft=Language=="ar"?RightToLeft.Yes:RightToLeft.No,RightToLeftLayout=Language=="ar"})
             using(var copy=new TextBox {ReadOnly=true,Multiline=true,ScrollBars=ScrollBars.Vertical,Dock=DockStyle.Fill,
                 AccessibleName=Get("Phonon Help"),Text=String.Join(Environment.NewLine+Environment.NewLine,
-                new[]{"chooser","guide","tone","spoken","preview","notation","positions"}.Select(Get))})
+                new[]{"chooser","guide","tone","spoken","preview","calendar","notation","positions"}.Select(Get))})
             using(var actions=new FlowLayoutPanel {Dock=DockStyle.Bottom,AutoSize=true})
             using(var full=new Button {AutoSize=true,Text=Get("manual")})
             using(var close=new Button {AutoSize=true,Text=Get("Close"),DialogResult=DialogResult.Cancel}) {

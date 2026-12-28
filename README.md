@@ -18,6 +18,12 @@ here. Gradium makes the speech models and decides what to add to them.
 
 ## Changelog
 
+### 2.0.17
+
+Full slash dates now use local month names or the usual spoken date form in all 15 languages. For ambiguous dates, US English reads month first and UK English reads day first. Polish scores and ratios use clearer number endings.
+
+Short calendar dates such as Mon 28 Dec are expanded in context. Portuguese voices read plain hundreds and thousands more reliably.
+
 ### 2.0.16
 
 German voices read take numbers and recording filenames more reliably. Common fractions before units, ratios and scores have clearer readings in more languages. Korean and Japanese voices no longer treat the hyphen in supported recording labels as a minus sign. Swedish technical names and sentence breaks around abbreviations and decimals have also improved.
@@ -388,3 +394,5 @@ in the Licenses folder. This is an independent project, not an official or
 endorsed Gradium or Microsoft product.
 
 After the 2.0.15 runtime patches, apply these in order for 2.0.16: ptts-sentences-505-v050.patch, ptts-standards-519-521.patch, ptts-multilingual-notation.patch.
+
+Apply ptts-polish-scores.patch and then ptts-appointment-dates.patch after the multilingual notation patch.
